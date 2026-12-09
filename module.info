@@ -1,0 +1,11 @@
+Module: appclusters
+Name: App Clusters
+Version: 0.1.0
+Requires:
+  Libraries:
+    icinga-php-library (>=0.10.0)
+  Modules:
+    icingadb (>=1.0.0)
+Description: Automatically clusters monitored hosts sharing the same value in their host.vars.appid list.
+  Built natively on icinga-php-library (IPL) and Icinga DB, with cluster health rollups,
+  multi-app host indicators, drilldowns, and an interactive cluster relationship map.

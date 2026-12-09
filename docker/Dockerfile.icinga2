@@ -1,0 +1,15 @@
+FROM icinga/icinga2:latest
+
+USER root
+
+COPY icinga2/icingadb.conf /opt/ac-demo/icingadb.conf
+COPY icinga2/appclusters-demo.conf.tpl /opt/ac-demo/appclusters-demo.conf.tpl
+COPY icinga2/ac-entrypoint.sh /usr/local/bin/ac-entrypoint.sh
+
+RUN chmod 0755 /usr/local/bin/ac-entrypoint.sh && \
+    chown -R icinga:icinga /opt/ac-demo
+
+USER icinga
+
+ENTRYPOINT ["/usr/bin/dumb-init", "-c", "--", "/usr/local/bin/ac-entrypoint.sh"]
+CMD ["icinga2", "daemon"]

@@ -1,0 +1,13 @@
+<div class="controls">
+    <?= $this->tabs ?>
+</div>
+
+<div class="content">
+    <h2><?= $this->escape($this->translate('App Clusters Configuration')) ?></h2>
+    <p class="ac-config-intro">
+        <?= $this->escape($this->translate(
+            'Hosts sharing any identical string inside the configured host custom variable (list or single string) are automatically grouped into App Clusters.'
+        )) ?>
+    </p>
+    <?= $this->form ?>
+</div>

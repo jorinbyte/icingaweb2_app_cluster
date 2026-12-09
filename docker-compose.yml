@@ -1,0 +1,178 @@
+# Memory-optimized standalone local test stack for App Clusters (~250-400 MB RAM total)
+# Run from inside appclusters/:
+#   docker compose up -d --build
+# Then open http://localhost:8081 (login: admin / icinga)
+
+services:
+  redis:
+    image: redis:7-alpine
+    command:
+      - redis-server
+      - --maxmemory
+      - 48mb
+      - --maxmemory-policy
+      - noeviction
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+    mem_limit: 64m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - appclusters-net
+
+  mariadb:
+    build:
+      context: ./docker
+      dockerfile: Dockerfile.mariadb
+    command:
+      - --innodb-buffer-pool-size=64M
+      - --innodb-log-buffer-size=8M
+      - --performance-schema=OFF
+      - --max-connections=32
+      - --table-open-cache=128
+      - --tmp-table-size=16M
+      - --max-heap-table-size=16M
+    mem_limit: 256m
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${AC_DB_ROOT_PASSWORD:-icinga_root_dev_only}
+      MARIADB_USER: ${AC_DB_USER:-icinga}
+      MARIADB_PASSWORD: ${AC_DB_PASSWORD:-icinga_dev_only}
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - ac-mariadb-data:/var/lib/mysql
+    networks:
+      - appclusters-net
+
+  icinga2:
+    build:
+      context: ./docker
+      dockerfile: Dockerfile.icinga2
+    hostname: icinga2-master
+    mem_limit: 192m
+    restart: unless-stopped
+    environment:
+      AC_APPID_VAR: ${AC_APPID_VAR:-appid}
+      AC_API_PASSWORD: ${AC_API_PASSWORD:-icinga_api_dev_only}
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ac-icinga2-data:/data
+    networks:
+      - appclusters-net
+
+  icingadb:
+    image: icinga/icingadb:latest
+    mem_limit: 128m
+    restart: unless-stopped
+    environment:
+      GOMEMLIMIT: 96MiB
+      ICINGADB_DATABASE_TYPE: mysql
+      ICINGADB_DATABASE_HOST: mariadb
+      ICINGADB_DATABASE_PORT: "3306"
+      ICINGADB_DATABASE_DATABASE: icingadb
+      ICINGADB_DATABASE_USER: ${AC_DB_USER:-icinga}
+      ICINGADB_DATABASE_PASSWORD: ${AC_DB_PASSWORD:-icinga_dev_only}
+      ICINGADB_REDIS_HOST: redis
+      ICINGADB_REDIS_PORT: "6379"
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      icinga2:
+        condition: service_started
+    networks:
+      - appclusters-net
+
+  icingaweb2:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    mem_limit: 256m
+    restart: unless-stopped
+    ports:
+      - "${AC_WEB_PORT:-8081}:8080"
+    environment:
+      - icingaweb.enabledModules=icingadb,appclusters
+
+      - icingaweb.config.global.config_backend=db
+      - icingaweb.config.global.config_resource=icingaweb_db
+      - icingaweb.config.logging.log=stderr
+      - icingaweb.config.logging.level=INFO
+
+      - icingaweb.resources.icingaweb_db.type=db
+      - icingaweb.resources.icingaweb_db.db=mysql
+      - icingaweb.resources.icingaweb_db.host=mariadb
+      - icingaweb.resources.icingaweb_db.port=3306
+      - icingaweb.resources.icingaweb_db.dbname=icingaweb2
+      - icingaweb.resources.icingaweb_db.username=${AC_DB_USER:-icinga}
+      - icingaweb.resources.icingaweb_db.password=${AC_DB_PASSWORD:-icinga_dev_only}
+      - icingaweb.resources.icingaweb_db.charset=utf8mb4
+
+      - icingaweb.resources.icingadb.type=db
+      - icingaweb.resources.icingadb.db=mysql
+      - icingaweb.resources.icingadb.host=mariadb
+      - icingaweb.resources.icingadb.port=3306
+      - icingaweb.resources.icingadb.dbname=icingadb
+      - icingaweb.resources.icingadb.username=${AC_DB_USER:-icinga}
+      - icingaweb.resources.icingadb.password=${AC_DB_PASSWORD:-icinga_dev_only}
+      - icingaweb.resources.icingadb.charset=utf8mb4
+
+      # Local test login (defaults: admin / icinga)
+      - icingaweb.authentication.icingaweb2.backend=db
+      - icingaweb.authentication.icingaweb2.resource=icingaweb_db
+      - icingaweb.passwords.icingaweb2.${AC_ADMIN_USER:-admin}=${AC_ADMIN_PASSWORD:-icinga}
+      - icingaweb.roles.Administrators.users=${AC_ADMIN_USER:-admin}
+      - icingaweb.roles.Administrators.permissions=*
+
+      # Icinga DB backend + API transport
+      - icingaweb.modules.icingadb.config.icingadb.resource=icingadb
+      - icingaweb.modules.icingadb.redis.redis1.host=redis
+      - icingaweb.modules.icingadb.redis.redis1.port=6379
+      - icingaweb.modules.icingadb.commandtransports.icinga2.transport=api
+      - icingaweb.modules.icingadb.commandtransports.icinga2.host=icinga2
+      - icingaweb.modules.icingadb.commandtransports.icinga2.port=5665
+      - icingaweb.modules.icingadb.commandtransports.icinga2.username=icingaweb
+      - icingaweb.modules.icingadb.commandtransports.icinga2.password=${AC_API_PASSWORD:-icinga_api_dev_only}
+
+      # App Clusters module config.ini
+      - icingaweb.modules.appclusters.config.variables.appid_var=${AC_APPID_VAR:-appid}
+      - icingaweb.modules.appclusters.config.variables.case_sensitive=1
+      - icingaweb.modules.appclusters.config.health.include_services=1
+      - icingaweb.modules.appclusters.config.health.use_hard_state=0
+      - icingaweb.modules.appclusters.config.display.refresh_interval=${AC_REFRESH_INTERVAL:-15}
+      - icingaweb.modules.appclusters.config.display.default_sort=severity
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      icingadb:
+        condition: service_started
+    volumes:
+      - ac-icingaweb-data:/data
+      # Live bind-mount so local PHP/LESS/JS edits take effect immediately on reload
+      - .:/usr/share/icingaweb2/modules/appclusters:ro
+    networks:
+      - appclusters-net
+
+networks:
+  appclusters-net:
+    driver: bridge
+
+volumes:
+  ac-mariadb-data:
+  ac-icinga2-data:
+  ac-icingaweb-data:

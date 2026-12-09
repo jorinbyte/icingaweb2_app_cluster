@@ -1,0 +1,1020 @@
+// App Clusters — Native Icinga Web 2 Theme-Aware LESS Stylesheet
+// Uses Icinga Web 2 built-in LESS variables so Dark Mode, Light Mode,
+// High Contrast, and custom themes render cleanly automatically.
+
+.ac-summary-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55em;
+    padding: 0.6em 0 0.45em;
+}
+
+.ac-kpi {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55em;
+    padding: 0.45em 0.8em;
+    border-radius: 6px;
+    border: 1px solid @gray-lighter;
+    background: @gray-lightest;
+    color: @text-color;
+    text-decoration: none;
+    transition: border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+
+    &:hover {
+        text-decoration: none;
+        border-color: @icinga-blue;
+        transform: translateY(-1px);
+    }
+
+    &.ac-kpi-active {
+        border-color: @icinga-blue;
+        box-shadow: 0 0 0 2px rgba(0, 149, 191, 0.28);
+    }
+
+    &.ac-kpi-info {
+        cursor: default;
+        &:hover {
+            transform: none;
+            border-color: @gray-lighter;
+        }
+    }
+}
+
+.ac-kpi-icon {
+    font-size: 1.15em;
+    opacity: 0.9;
+}
+
+.ac-kpi-ok .ac-kpi-icon { color: @color-ok; }
+.ac-kpi-warning .ac-kpi-icon { color: @color-warning; }
+.ac-kpi-critical .ac-kpi-icon { color: @color-critical; }
+.ac-kpi-accent .ac-kpi-icon { color: @icinga-blue; }
+
+.ac-kpi-meta {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+}
+
+.ac-kpi-value {
+    font-size: 1.15em;
+    font-weight: 700;
+    color: @text-color;
+}
+
+.ac-kpi-label {
+    font-size: 0.78em;
+    color: @text-color-light;
+}
+
+// --- Toolbar ---
+.ac-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6em;
+    padding: 0.45em 0 0.65em;
+    border-bottom: 1px solid @gray-lighter;
+}
+
+.ac-search-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45em;
+}
+
+.ac-search-input,
+.ac-sort-select,
+.ac-map-search {
+    padding: 0.38em 0.65em;
+    border-radius: 5px;
+    border: 1px solid @gray-light;
+    background: @body-bg-color;
+    color: @text-color;
+    font-size: 0.92em;
+
+    &::placeholder {
+        color: @text-color-light;
+    }
+
+    &:focus {
+        outline: none;
+        border-color: @icinga-blue;
+    }
+}
+
+.ac-search-input {
+    min-width: 15em;
+}
+
+.ac-submit-btn,
+.ac-action-btn,
+.ac-map-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    padding: 0.38em 0.72em;
+    border-radius: 5px;
+    border: 1px solid @gray-light;
+    background: @gray-lightest;
+    color: @text-color;
+    cursor: pointer;
+    font-size: 0.88em;
+    font-weight: 600;
+    text-decoration: none;
+
+    &:hover {
+        border-color: @icinga-blue;
+        color: @text-color;
+        text-decoration: none;
+    }
+
+    &.ac-btn-active {
+        background: @icinga-blue;
+        border-color: @icinga-blue;
+        color: @text-color-inverted;
+    }
+}
+
+.ac-reset-link {
+    font-size: 0.86em;
+    color: @text-color-light;
+    padding: 0.2em 0.4em;
+}
+
+.ac-toolbar-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4em;
+}
+
+.ac-filter-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.28em 0.7em;
+    border-radius: 999px;
+    border: 1px solid @gray-light;
+    background: @gray-lightest;
+    font-size: 0.84em;
+    font-weight: 600;
+    color: @text-color;
+    text-decoration: none;
+
+    &:hover {
+        border-color: @icinga-blue;
+        text-decoration: none;
+    }
+
+    &.ac-filter-pill-active {
+        background: @icinga-blue;
+        border-color: @icinga-blue;
+        color: @text-color-inverted;
+    }
+}
+
+.ac-var-chip {
+    font-family: monospace;
+    font-size: 0.8em;
+    padding: 0.24em 0.55em;
+    border-radius: 4px;
+    background: @gray-lightest;
+    border: 1px solid @gray-lighter;
+    color: @text-color-light;
+}
+
+.ac-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2em;
+    height: 2em;
+    border-radius: 5px;
+    border: 1px solid @gray-light;
+    background: @gray-lightest;
+    color: @text-color;
+    text-decoration: none;
+
+    &:hover {
+        border-color: @icinga-blue;
+    }
+}
+
+.ac-error-banner {
+    padding: 0.85em 1em;
+    border-radius: 6px;
+    border-left: 4px solid @color-critical;
+    background: rgba(255, 85, 102, 0.14);
+    color: @text-color;
+    margin: 0.75em 0;
+}
+
+// --- Cluster Cards Grid ---
+.ac-cluster-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 0.9em;
+    padding: 0.85em 0 1.2em;
+}
+
+.ac-cluster-card {
+    display: flex;
+    flex-direction: column;
+    border-radius: 8px;
+    border: 1px solid @gray-lighter;
+    border-left-width: 4px;
+    background: @gray-lightest;
+    color: @text-color;
+    padding: 0.8em 0.9em;
+    transition: box-shadow 0.15s ease, transform 0.12s ease;
+
+    &:hover {
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+        transform: translateY(-1px);
+    }
+
+    &.ac-status-ok { border-left-color: @color-ok; }
+    &.ac-status-warning { border-left-color: @color-warning; }
+    &.ac-status-critical { border-left-color: @color-critical; }
+    &.ac-status-pending { border-left-color: @color-pending; }
+}
+
+.ac-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5em;
+    margin-bottom: 0.45em;
+}
+
+.ac-card-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45em;
+    font-size: 1.06em;
+    font-weight: 700;
+    color: @text-color;
+    text-decoration: none;
+    min-width: 0;
+
+    &:hover {
+        color: @icinga-blue;
+        text-decoration: none;
+    }
+}
+
+.ac-card-title-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ac-card-icon {
+    color: @text-color-light;
+    flex-shrink: 0;
+}
+
+.ac-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.16em 0.52em;
+    border-radius: 4px;
+    font-size: 0.72em;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    flex-shrink: 0;
+
+    &.ac-badge-ok { background: rgba(68, 187, 119, 0.2); color: @color-ok; }
+    &.ac-badge-warning { background: rgba(255, 170, 68, 0.22); color: @color-warning; }
+    &.ac-badge-critical { background: rgba(255, 85, 102, 0.2); color: @color-critical; }
+    &.ac-badge-pending { background: rgba(119, 170, 255, 0.2); color: @color-pending; }
+}
+
+.ac-card-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4em;
+    margin-bottom: 0.5em;
+    font-size: 0.82em;
+}
+
+.ac-metric-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    padding: 0.14em 0.48em;
+    border-radius: 4px;
+    background: @body-bg-color;
+    border: 1px solid @gray-lighter;
+    color: @text-color;
+}
+
+.ac-metric-multi {
+    background: rgba(0, 149, 191, 0.18);
+    border-color: rgba(0, 149, 191, 0.38);
+    color: @icinga-blue;
+    font-weight: 600;
+}
+
+.ac-svc-pills {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.25em;
+    margin-left: auto;
+}
+
+.ac-state-pill {
+    display: inline-block;
+    padding: 0.12em 0.4em;
+    border-radius: 3px;
+    font-size: 0.74em;
+    font-weight: 700;
+    color: @text-color-inverted;
+
+    &.ac-pill-ok { background: @color-ok; }
+    &.ac-pill-warning { background: @color-warning; color: #1b1b1b; }
+    &.ac-pill-critical { background: @color-critical; }
+    &.ac-pill-unknown { background: @color-unknown; }
+    &.ac-pill-pending { background: @color-pending; }
+}
+
+// Proportional health bar
+.ac-health-bar {
+    display: flex;
+    height: 6px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: @gray-lighter;
+    margin-bottom: 0.6em;
+}
+
+.ac-health-seg {
+    display: block;
+    height: 100%;
+
+    &.ac-health-ok { background: @color-ok; }
+    &.ac-health-warning { background: @color-warning; }
+    &.ac-health-critical { background: @color-critical; }
+    &.ac-health-pending { background: @color-pending; }
+}
+
+// Host preview list inside cards
+.ac-host-preview-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25em;
+    flex: 1;
+}
+
+.ac-host-preview-item {
+    display: flex;
+    align-items: center;
+    gap: 0.45em;
+    padding: 0.22em 0.35em;
+    border-radius: 4px;
+    font-size: 0.88em;
+
+    &:hover {
+        background: @body-bg-color;
+    }
+}
+
+.ac-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+
+    &.ac-dot-ok { background: @color-ok; }
+    &.ac-dot-warning { background: @color-warning; }
+    &.ac-dot-critical { background: @color-critical; }
+    &.ac-dot-pending { background: @color-pending; }
+}
+
+.ac-host-link {
+    color: @text-color;
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+
+    &:hover {
+        color: @icinga-blue;
+        text-decoration: underline;
+    }
+}
+
+.ac-host-preview-tags {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25em;
+    flex-shrink: 0;
+}
+
+.ac-mini-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.08em 0.38em;
+    border-radius: 3px;
+    font-size: 0.72em;
+    font-weight: 700;
+
+    &.ac-mini-critical { background: rgba(255, 85, 102, 0.2); color: @color-critical; }
+    &.ac-mini-warning { background: rgba(255, 170, 68, 0.22); color: @color-warning; }
+    &.ac-mini-pending { background: rgba(119, 170, 255, 0.2); color: @color-pending; }
+    &.ac-mini-multi { background: rgba(0, 149, 191, 0.2); color: @icinga-blue; }
+    &.ac-mini-info { background: @gray-lighter; color: @text-color; }
+}
+
+.ac-more-hosts-link {
+    display: inline-block;
+    margin-top: 0.4em;
+    font-size: 0.82em;
+    font-weight: 600;
+}
+
+.ac-card-footer {
+    margin-top: 0.65em;
+    padding-top: 0.55em;
+    border-top: 1px dashed @gray-lighter;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35em;
+}
+
+.ac-related-label {
+    font-size: 0.78em;
+    color: @text-color-light;
+    font-weight: 600;
+}
+
+.ac-related-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3em;
+}
+
+.ac-related-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    padding: 0.16em 0.52em;
+    border-radius: 999px;
+    font-size: 0.78em;
+    font-weight: 600;
+    background: rgba(0, 149, 191, 0.18);
+    color: @icinga-blue;
+    text-decoration: none;
+
+    &:hover {
+        background: rgba(0, 149, 191, 0.3);
+        text-decoration: none;
+    }
+
+    &.ac-chip-btn {
+        border: none;
+        cursor: pointer;
+        font-family: inherit;
+    }
+}
+
+.ac-chip-count {
+    font-size: 0.88em;
+    padding: 0 0.32em;
+    border-radius: 999px;
+    background: rgba(0, 149, 191, 0.22);
+}
+
+// --- Cluster Detail View ---
+.ac-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 1em;
+    padding: 0.5em 0 1.2em;
+    color: @text-color;
+}
+
+.ac-detail-hero {
+    border-radius: 8px;
+    border: 1px solid @gray-lighter;
+    border-left-width: 5px;
+    padding: 0.9em 1em;
+    background: @gray-lightest;
+
+    &.ac-status-ok { border-left-color: @color-ok; }
+    &.ac-status-warning { border-left-color: @color-warning; }
+    &.ac-status-critical { border-left-color: @color-critical; }
+    &.ac-status-pending { border-left-color: @color-pending; }
+}
+
+.ac-detail-hero-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6em;
+    margin-bottom: 0.75em;
+}
+
+.ac-detail-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.55em;
+}
+
+.ac-detail-title {
+    margin: 0;
+    font-size: 1.3em;
+    color: @text-color;
+}
+
+.ac-detail-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+}
+
+.ac-stat-box {
+    display: flex;
+    flex-direction: column;
+    min-width: 72px;
+    padding: 0.4em 0.65em;
+    border-radius: 6px;
+    background: @body-bg-color;
+    border: 1px solid @gray-lighter;
+}
+
+.ac-stat-value {
+    font-size: 1.15em;
+    font-weight: 700;
+    color: @text-color;
+}
+
+.ac-stat-ok .ac-stat-value { color: @color-ok; }
+.ac-stat-warning .ac-stat-value { color: @color-warning; }
+.ac-stat-critical .ac-stat-value { color: @color-critical; }
+.ac-stat-accent .ac-stat-value { color: @icinga-blue; }
+
+.ac-stat-label {
+    font-size: 0.74em;
+    color: @text-color-light;
+}
+
+.ac-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6em;
+    margin-bottom: 0.5em;
+}
+
+.ac-section-title {
+    margin: 0 0 0.5em;
+    font-size: 1.02em;
+    color: @text-color;
+    display: flex;
+    align-items: center;
+    gap: 0.35em;
+}
+
+.ac-section-header .ac-section-title {
+    margin-bottom: 0;
+}
+
+.ac-related-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 0.55em;
+}
+
+.ac-related-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3em;
+    padding: 0.6em 0.75em;
+    border-radius: 6px;
+    border: 1px solid @gray-lighter;
+    background: @gray-lightest;
+    color: @text-color;
+    text-decoration: none;
+
+    &:hover {
+        border-color: @icinga-blue;
+        text-decoration: none;
+    }
+}
+
+.ac-related-card-head {
+    display: flex;
+    align-items: center;
+    gap: 0.45em;
+    font-size: 0.92em;
+
+    .ac-chip-count {
+        margin-left: auto;
+        font-size: 0.78em;
+    }
+}
+
+.ac-related-card-hosts {
+    font-size: 0.8em;
+    color: @text-color-light;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ac-host-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55em;
+}
+
+.ac-host-row {
+    border-radius: 6px;
+    border: 1px solid @gray-lighter;
+    border-left-width: 4px;
+    padding: 0.65em 0.8em;
+    background: @gray-lightest;
+
+    &.ac-status-ok { border-left-color: @color-ok; }
+    &.ac-status-warning { border-left-color: @color-warning; }
+    &.ac-status-critical { border-left-color: @color-critical; }
+    &.ac-status-pending { border-left-color: @color-pending; }
+}
+
+.ac-host-row-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5em;
+}
+
+.ac-host-row-identity {
+    display: flex;
+    align-items: center;
+    gap: 0.45em;
+}
+
+.ac-host-row-name {
+    font-weight: 700;
+    font-size: 1em;
+    color: @text-color;
+}
+
+.ac-host-row-addr {
+    font-family: monospace;
+    font-size: 0.82em;
+    color: @text-color-light;
+}
+
+.ac-host-row-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+}
+
+.ac-host-row-output {
+    margin-top: 0.35em;
+    font-size: 0.84em;
+    color: @text-color-light;
+    font-family: monospace;
+    word-break: break-word;
+}
+
+.ac-host-row-meta {
+    margin-top: 0.48em;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6em;
+    font-size: 0.84em;
+}
+
+.ac-host-svc-link {
+    text-decoration: none;
+    font-weight: 600;
+    color: @icinga-blue;
+
+    &:hover {
+        text-decoration: underline;
+    }
+}
+
+.ac-host-other-apps {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3em;
+}
+
+.ac-problem-services {
+    list-style: none;
+    margin: 0.5em 0 0;
+    padding: 0.45em 0 0;
+    border-top: 1px dashed @gray-lighter;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3em;
+}
+
+.ac-problem-service-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45em;
+    font-size: 0.84em;
+}
+
+.ac-problem-service-name {
+    font-weight: 600;
+    color: @text-color;
+}
+
+.ac-problem-service-output {
+    color: @text-color-light;
+    font-family: monospace;
+    font-size: 0.92em;
+}
+
+// --- Interactive Cluster Relationship Map ---
+.ac-map-root {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 115px);
+    min-height: 500px;
+}
+
+.ac-map-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5em;
+    padding: 0.45em 0 0.65em;
+}
+
+.ac-map-tools-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4em;
+}
+
+.ac-map-status-note {
+    font-size: 0.82em;
+    color: @text-color-light;
+    margin-right: 0.3em;
+}
+
+.ac-map-stage-wrap {
+    position: relative;
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    border: 1px solid @gray-lighter;
+    border-radius: 8px;
+    overflow: hidden;
+    background: @gray-lightest;
+}
+
+.ac-map-canvas {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    cursor: grab;
+
+    &.ac-dragging {
+        cursor: grabbing;
+    }
+}
+
+.ac-map-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    user-select: none;
+}
+
+.ac-map-legend {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75em;
+    padding: 0.42em 0.75em;
+    border-radius: 6px;
+    border: 1px solid @gray-lighter;
+    background: @body-bg-color;
+    color: @text-color;
+    opacity: 0.95;
+    font-size: 0.8em;
+    pointer-events: none;
+}
+
+.ac-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35em;
+    color: @text-color;
+}
+
+.ac-legend-line {
+    display: inline-block;
+    width: 18px;
+    height: 3px;
+    border-radius: 2px;
+    background: @icinga-blue;
+}
+
+// SVG Elements
+.ac-svg-edge {
+    fill: none;
+    stroke: @icinga-blue;
+    stroke-opacity: 0.65;
+    cursor: pointer;
+    transition: stroke-opacity 0.15s ease;
+
+    &.ac-edge-warning { stroke: @color-warning; }
+    &.ac-edge-critical { stroke: @color-critical; }
+    &.ac-edge-highlighted { stroke-opacity: 1; }
+    &.ac-edge-dimmed { stroke-opacity: 0.16; }
+}
+
+.ac-svg-edge-label-bg {
+    fill: @body-bg-color;
+    stroke: @icinga-blue;
+    stroke-width: 1.2;
+    cursor: pointer;
+}
+
+.ac-svg-edge-label-text {
+    fill: @text-color;
+    font-size: 11px;
+    font-weight: 700;
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+}
+
+.ac-svg-node {
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+
+    &.ac-node-dimmed { opacity: 0.35; }
+}
+
+.ac-svg-node-bg {
+    fill: @body-bg-color;
+    stroke: @gray-light;
+    stroke-width: 1.5;
+}
+
+.ac-svg-node.ac-node-selected .ac-svg-node-bg {
+    stroke: @icinga-blue;
+    stroke-width: 2.6;
+}
+
+.ac-svg-node-accent-ok { fill: @color-ok; }
+.ac-svg-node-accent-warning { fill: @color-warning; }
+.ac-svg-node-accent-critical { fill: @color-critical; }
+.ac-svg-node-accent-pending { fill: @color-pending; }
+
+.ac-svg-node-title {
+    fill: @text-color;
+    font-size: 13.5px;
+    font-weight: 700;
+}
+
+.ac-svg-node-sub {
+    fill: @text-color-light;
+    font-size: 11px;
+}
+
+.ac-svg-node-pill-text {
+    font-size: 10px;
+    font-weight: 700;
+}
+
+// Slide-out Inspector Drawer
+.ac-map-inspector {
+    width: 360px;
+    max-width: 46%;
+    border-left: 1px solid @gray-lighter;
+    background: @body-bg-color;
+    color: @text-color;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+
+    &.ac-inspector-hidden {
+        display: none;
+    }
+}
+
+.ac-inspector-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5em;
+    padding: 0.75em 0.85em;
+    border-bottom: 1px solid @gray-lighter;
+    background: @gray-lightest;
+}
+
+.ac-inspector-title {
+    margin: 0;
+    font-size: 1.05em;
+    color: @text-color;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ac-inspector-close {
+    border: none;
+    background: transparent;
+    color: @text-color;
+    font-size: 1.25em;
+    cursor: pointer;
+    padding: 0 0.25em;
+    opacity: 0.75;
+
+    &:hover {
+        opacity: 1;
+    }
+}
+
+.ac-inspector-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0.75em 0.85em;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7em;
+}
+
+.ac-inspector-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4em;
+}
+
+.ac-inspector-host {
+    padding: 0.55em 0.65em;
+    border-radius: 6px;
+    border: 1px solid @gray-lighter;
+    background: @gray-lightest;
+    display: flex;
+    flex-direction: column;
+    gap: 0.28em;
+    font-size: 0.86em;
+}
+
+.ac-inspector-host-top {
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
+}
+
+.ac-inspector-host-name {
+    font-weight: 700;
+    color: @text-color;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-decoration: none;
+
+    &:hover {
+        color: @icinga-blue;
+        text-decoration: underline;
+    }
+}
+
+.ac-inspector-host-output {
+    font-family: monospace;
+    font-size: 0.86em;
+    color: @text-color-light;
+    word-break: break-word;
+}
+
+.ac-config-intro {
+    color: @text-color-light;
+    margin-bottom: 1em;
+}
