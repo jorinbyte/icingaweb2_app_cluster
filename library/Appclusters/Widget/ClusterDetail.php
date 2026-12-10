@@ -2,6 +2,7 @@
 
 namespace Icinga\Module\Appclusters\Widget;
 
+use Icinga\Web\Url as WebUrl;
 use ipl\Html\Attributes;
 use ipl\Html\BaseHtmlElement;
 use ipl\Html\HtmlElement;
@@ -13,7 +14,8 @@ use ipl\Web\Widget\Icon;
 use ipl\Web\Widget\Link;
 
 /**
- * Native IPL detail widget for a single App ID cluster (opened in Icinga Web 2's detail column).
+ * Native IPL drilldown detail widget for a single App ID cluster (opened in Icinga Web 2's
+ * secondary detail column), featuring searchable & paginated member hosts and Icinga DB links.
  */
 class ClusterDetail extends BaseHtmlElement
 {
@@ -32,14 +34,33 @@ class ClusterDetail extends BaseHtmlElement
     /** @var bool */
     private $problemsOnly;
 
+    /** @var string */
+    private $search;
+
+    /** @var array<string, mixed> */
+    private $pagination;
+
+    /** @var string */
+    private $appIdVar;
+
     /**
      * @param array<string, mixed> $cluster
+     * @param array<string, mixed> $pagination
      */
-    public function __construct(array $cluster, bool $includeServices = true, bool $problemsOnly = false)
-    {
+    public function __construct(
+        array $cluster,
+        bool $includeServices = true,
+        bool $problemsOnly = false,
+        string $search = '',
+        array $pagination = [],
+        string $appIdVar = 'appid'
+    ) {
         $this->cluster = $cluster;
         $this->includeServices = $includeServices;
         $this->problemsOnly = $problemsOnly;
+        $this->search = $search;
+        $this->pagination = $pagination;
+        $this->appIdVar = $appIdVar;
     }
 
     protected function assemble(): void
@@ -53,8 +74,35 @@ class ClusterDetail extends BaseHtmlElement
         $related = $this->cluster['related_clusters'] ?? [];
         $hosts = $this->cluster['hosts'] ?? [];
 
+        $page = max(1, (int) ($this->pagination['page'] ?? 1));
+        $limit = max(1, (int) ($this->pagination['limit'] ?? max(1, count($hosts))));
+        $totalItems = (int) ($this->pagination['total_items'] ?? count($hosts));
+        $totalPages = max(1, (int) ($this->pagination['total_pages'] ?? 1));
+
         // --- Hero Header ---
         $hero = new HtmlElement('section', Attributes::create(['class' => 'ac-detail-hero ac-status-' . $status]));
+
+        $heroActions = new HtmlElement(
+            'div',
+            Attributes::create(['class' => 'ac-detail-hero-actions']),
+            new Link(
+                [new Icon('server'), Text::create(' ' . $this->translate('Open in Icinga DB'))],
+                Url::fromPath('icingadb/hosts', ['host.vars.' . $this->appIdVar => $clusterId]),
+                [
+                    'class'            => 'ac-action-btn',
+                    'data-base-target' => '_next',
+                    'title'            => $this->translate('Open filtered host list directly in Icinga DB'),
+                ]
+            ),
+            new Link(
+                [new Icon('sitemap'), Text::create(' ' . $this->translate('Show on Map'))],
+                Url::fromPath('appclusters/map', ['focus' => $clusterId]),
+                [
+                    'class'            => 'ac-action-btn',
+                    'data-base-target' => '_main',
+                ]
+            )
+        );
 
         $heroTop = new HtmlElement(
             'div',
@@ -66,14 +114,7 @@ class ClusterDetail extends BaseHtmlElement
                 new HtmlElement('h2', Attributes::create(['class' => 'ac-detail-title']), Text::create($clusterId)),
                 new HtmlElement('span', Attributes::create(['class' => 'ac-badge ac-badge-' . $status]), Text::create(strtoupper($status)))
             ),
-            new Link(
-                [new Icon('sitemap'), Text::create(' ' . $this->translate('Show on Map'))],
-                Url::fromPath('appclusters/map', ['focus' => $clusterId]),
-                [
-                    'class'            => 'ac-action-btn',
-                    'data-base-target' => '_main',
-                ]
-            )
+            $heroActions
         );
         $hero->addHtml($heroTop);
 
@@ -115,6 +156,11 @@ class ClusterDetail extends BaseHtmlElement
                     ? (string) $rel['status']
                     : 'ok';
 
+                $previewText = implode(', ', $sharedHosts);
+                if ($sharedCount > count($sharedHosts) && $previewText !== '') {
+                    $previewText .= sprintf($this->translate(' +%d more'), $sharedCount - count($sharedHosts));
+                }
+
                 $relCard = new Link(
                     [
                         new HtmlElement(
@@ -131,7 +177,7 @@ class ClusterDetail extends BaseHtmlElement
                         new HtmlElement(
                             'div',
                             Attributes::create(['class' => 'ac-related-card-hosts']),
-                            Text::create(implode(', ', $sharedHosts))
+                            Text::create($previewText)
                         ),
                     ],
                     Url::fromPath('appclusters/cluster', ['id' => $relId]),
@@ -146,14 +192,20 @@ class ClusterDetail extends BaseHtmlElement
             $this->addHtml($relSection);
         }
 
-        // --- Member Hosts ---
+        // --- Member Hosts (Searchable & Paginated) ---
         $hostsSection = new HtmlElement('section', Attributes::create(['class' => 'ac-detail-section']));
 
-        $filteredHosts = $this->problemsOnly
-            ? array_values(array_filter($hosts, static function (array $h): bool {
-                return ($h['effective_status'] ?? 'ok') !== 'ok';
-            }))
-            : $hosts;
+        $toggleParams = ['id' => $clusterId];
+        if (! $this->problemsOnly) {
+            $toggleParams['problems'] = '1';
+        }
+        if ($this->search !== '') {
+            $toggleParams['q'] = $this->search;
+        }
+
+        $rangeNote = $totalItems > 0 && $totalPages > 1
+            ? sprintf(' (%d–%d of %d)', (($page - 1) * $limit) + 1, (($page - 1) * $limit) + count($hosts), $totalItems)
+            : sprintf(' (%d)', $totalItems);
 
         $hostsHeader = new HtmlElement(
             'div',
@@ -162,13 +214,11 @@ class ClusterDetail extends BaseHtmlElement
                 'h3',
                 Attributes::create(['class' => 'ac-section-title']),
                 new Icon('server'),
-                Text::create(' ' . sprintf($this->translate('Cluster Hosts (%d)'), count($filteredHosts)))
+                Text::create(' ' . $this->translate('Cluster Hosts') . $rangeNote)
             ),
             new Link(
                 Text::create($this->problemsOnly ? $this->translate('Show All Hosts') : $this->translate('Problems Only')),
-                Url::fromPath('appclusters/cluster', $this->problemsOnly
-                    ? ['id' => $clusterId]
-                    : ['id' => $clusterId, 'problems' => '1']),
+                Url::fromPath('appclusters/cluster', $toggleParams),
                 [
                     'class'            => 'ac-filter-pill' . ($this->problemsOnly ? ' ac-filter-pill-active' : ''),
                     'data-base-target' => '_self',
@@ -177,21 +227,145 @@ class ClusterDetail extends BaseHtmlElement
         );
         $hostsSection->addHtml($hostsHeader);
 
-        if (empty($filteredHosts)) {
+        // Inline host filter form within this cluster
+        $searchForm = new HtmlElement('form', Attributes::create([
+            'method'           => 'get',
+            'action'           => WebUrl::fromPath('appclusters/cluster')->getAbsoluteUrl(),
+            'class'            => 'ac-detail-search-form',
+            'data-base-target' => '_self',
+        ]));
+        $searchForm->addHtml(new HtmlElement('input', Attributes::create([
+            'type'  => 'hidden',
+            'name'  => 'id',
+            'value' => $clusterId,
+        ])));
+        if ($this->problemsOnly) {
+            $searchForm->addHtml(new HtmlElement('input', Attributes::create([
+                'type'  => 'hidden',
+                'name'  => 'problems',
+                'value' => '1',
+            ])));
+        }
+        $searchForm->addHtml(new HtmlElement('input', Attributes::create([
+            'type'        => 'search',
+            'name'        => 'q',
+            'value'       => $this->search,
+            'placeholder' => $this->translate('Filter hosts in this cluster...'),
+            'class'       => 'ac-search-input ac-detail-search-input',
+            'aria-label'  => $this->translate('Filter hosts in this cluster'),
+        ])));
+        $searchForm->addHtml(new HtmlElement(
+            'button',
+            Attributes::create(['type' => 'submit', 'class' => 'ac-submit-btn']),
+            new Icon('search'),
+            Text::create(' ' . $this->translate('Filter'))
+        ));
+        if ($this->search !== '') {
+            $clearParams = ['id' => $clusterId];
+            if ($this->problemsOnly) {
+                $clearParams['problems'] = '1';
+            }
+            $searchForm->addHtml(new Link(
+                Text::create($this->translate('Clear')),
+                Url::fromPath('appclusters/cluster', $clearParams),
+                [
+                    'class'            => 'ac-reset-link',
+                    'data-base-target' => '_self',
+                ]
+            ));
+        }
+        $hostsSection->addHtml($searchForm);
+
+        if (empty($hosts)) {
             $hostsSection->addHtml(new EmptyState(
-                $this->problemsOnly
-                    ? $this->translate('All hosts and services in this cluster are healthy.')
-                    : $this->translate('No hosts found in this cluster.')
+                $this->search !== ''
+                    ? $this->translate('No hosts in this cluster match your filter.')
+                    : ($this->problemsOnly
+                        ? $this->translate('All hosts and services in this cluster are healthy.')
+                        : $this->translate('No hosts found in this cluster.'))
             ));
         } else {
             $list = new HtmlElement('div', Attributes::create(['class' => 'ac-host-rows']));
-            foreach ($filteredHosts as $host) {
+            foreach ($hosts as $host) {
                 $list->addHtml(new HostRow($host, $this->includeServices));
             }
             $hostsSection->addHtml($list);
+
+            if ($totalPages > 1) {
+                $hostsSection->addHtml($this->buildPaginationBar($clusterId, $page, $totalPages, $totalItems, $limit, count($hosts)));
+            }
         }
 
         $this->addHtml($hostsSection);
+    }
+
+    private function buildPaginationBar(
+        string $clusterId,
+        int $page,
+        int $totalPages,
+        int $totalItems,
+        int $limit,
+        int $pageCount
+    ): HtmlElement {
+        $baseParams = ['id' => $clusterId];
+        if ($this->problemsOnly) {
+            $baseParams['problems'] = '1';
+        }
+        if ($this->search !== '') {
+            $baseParams['q'] = $this->search;
+        }
+
+        $fromItem = (($page - 1) * $limit) + 1;
+        $toItem = (($page - 1) * $limit) + $pageCount;
+
+        $bar = new HtmlElement('nav', Attributes::create([
+            'class'      => 'ac-pagination',
+            'aria-label' => $this->translate('Cluster host pages'),
+        ]));
+
+        $bar->addHtml(new HtmlElement(
+            'span',
+            Attributes::create(['class' => 'ac-pagination-info']),
+            Text::create(sprintf(
+                $this->translate('Showing %d–%d of %d hosts (Page %d of %d)'),
+                $fromItem,
+                $toItem,
+                $totalItems,
+                $page,
+                $totalPages
+            ))
+        ));
+
+        $controls = new HtmlElement('div', Attributes::create(['class' => 'ac-pagination-controls']));
+        if ($page > 1) {
+            $prevParams = $baseParams;
+            if ($page - 1 > 1) {
+                $prevParams['page'] = (string) ($page - 1);
+            }
+            $controls->addHtml(new Link(
+                [new Icon('chevron-left'), Text::create(' ' . $this->translate('Previous'))],
+                Url::fromPath('appclusters/cluster', $prevParams),
+                [
+                    'class'            => 'ac-action-btn',
+                    'data-base-target' => '_self',
+                ]
+            ));
+        }
+        if ($page < $totalPages) {
+            $nextParams = $baseParams;
+            $nextParams['page'] = (string) ($page + 1);
+            $controls->addHtml(new Link(
+                [Text::create($this->translate('Next') . ' '), new Icon('chevron-right')],
+                Url::fromPath('appclusters/cluster', $nextParams),
+                [
+                    'class'            => 'ac-action-btn',
+                    'data-base-target' => '_self',
+                ]
+            ));
+        }
+        $bar->addHtml($controls);
+
+        return $bar;
     }
 
     private function buildStatBox(string $value, string $label, string $tone): HtmlElement

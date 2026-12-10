@@ -20,6 +20,9 @@ use ipl\Web\Widget\Link;
 
 /**
  * Native icinga-php-library (IPL) Cluster Overview controller.
+ *
+ * Uses memory-efficient cluster summaries (no per-host arrays loaded) and paginates
+ * cluster cards, offering one-click drilldown into each cluster's member hosts.
  */
 class IndexController extends CompatController
 {
@@ -51,10 +54,11 @@ class IndexController extends CompatController
 
         $search = substr(ModuleConfig::stripControlChars((string) $this->params->get('q', '')), 0, 120);
         $sort = ModuleConfig::normalizeSort($this->params->get('sort'), $config->getDefaultSort());
+        $page = max(1, (int) $this->params->get('page', 1));
 
         try {
             $repo = new ClusterRepository();
-            $dataset = $repo->fetchClusters($config, $this->access, $sort, false);
+            $dataset = $repo->fetchClusterSummaries($config, $this->access, $sort, $search);
         } catch (\Throwable $e) {
             Logger::error('appclusters: failed to load clusters: %s', $e->getMessage());
             $this->addContent(new HtmlElement(
@@ -77,7 +81,6 @@ class IndexController extends CompatController
         $this->addControl(new ClusterSummaryBar($summary, $filter, $search, $sort));
         $this->addControl($this->buildFilterBar($filter, $search, $sort, $config));
 
-        // Content area
         if (empty($allClusters)) {
             $this->addContent(new EmptyState(sprintf(
                 $this->translate('No hosts with host.vars.%s found. Assign vars.%s = [ "my-app" ] to Icinga 2 hosts to cluster them automatically.'),
@@ -96,16 +99,25 @@ class IndexController extends CompatController
             return;
         }
 
+        $perPage = $config->getClustersPerPage();
+        $totalFiltered = count($filteredClusters);
+        $totalPages = max(1, (int) ceil($totalFiltered / $perPage));
+        if ($page > $totalPages) {
+            $page = $totalPages;
+        }
+        $offset = ($page - 1) * $perPage;
+        $pageClusters = array_slice($filteredClusters, $offset, $perPage);
+
         $grid = new HtmlElement('div', Attributes::create(['class' => 'ac-cluster-grid']));
-        foreach ($filteredClusters as $cluster) {
-            $grid->addHtml(new ClusterCard(
-                $cluster,
-                $config->getMaxPreviewHosts(),
-                $config->includeServices()
-            ));
+        foreach ($pageClusters as $cluster) {
+            $grid->addHtml(new ClusterCard($cluster, $config->includeServices()));
         }
 
         $this->addContent($grid);
+
+        if ($totalPages > 1) {
+            $this->addContent($this->buildPaginationBar($page, $totalPages, $totalFiltered, $offset + 1, $offset + count($pageClusters), $filter, $search, $sort));
+        }
     }
 
     /**
@@ -138,19 +150,8 @@ class IndexController extends CompatController
             }
 
             if ($needle !== '') {
-                $matched = stripos((string) ($cluster['id'] ?? ''), $needle) !== false;
-                if (! $matched) {
-                    foreach ($cluster['hosts'] ?? [] as $host) {
-                        if (
-                            stripos((string) ($host['name'] ?? ''), $needle) !== false
-                            || stripos((string) ($host['display_name'] ?? ''), $needle) !== false
-                            || stripos((string) ($host['address'] ?? ''), $needle) !== false
-                        ) {
-                            $matched = true;
-                            break;
-                        }
-                    }
-                }
+                $matched = stripos((string) ($cluster['id'] ?? ''), $needle) !== false
+                    || ! empty($cluster['matched_host']);
                 if (! $matched) {
                     continue;
                 }
@@ -160,6 +161,69 @@ class IndexController extends CompatController
         }
 
         return $result;
+    }
+
+    private function buildPaginationBar(
+        int $page,
+        int $totalPages,
+        int $totalItems,
+        int $fromItem,
+        int $toItem,
+        string $filter,
+        string $search,
+        string $sort
+    ): HtmlElement {
+        $baseParams = ['sort' => $sort];
+        if ($filter !== 'all') {
+            $baseParams['filter'] = $filter;
+        }
+        if ($search !== '') {
+            $baseParams['q'] = $search;
+        }
+
+        $bar = new HtmlElement('nav', Attributes::create([
+            'class'      => 'ac-pagination',
+            'aria-label' => $this->translate('Cluster pages'),
+        ]));
+
+        $bar->addHtml(new HtmlElement(
+            'span',
+            Attributes::create(['class' => 'ac-pagination-info']),
+            Text::create(sprintf(
+                $this->translate('Showing %d–%d of %d clusters (Page %d of %d)'),
+                $fromItem,
+                $toItem,
+                $totalItems,
+                $page,
+                $totalPages
+            ))
+        ));
+
+        $controls = new HtmlElement('div', Attributes::create(['class' => 'ac-pagination-controls']));
+        if ($page > 1) {
+            $prevParams = $baseParams;
+            if ($page - 1 > 1) {
+                $prevParams['page'] = (string) ($page - 1);
+            }
+            $controls->addHtml(new Link(
+                [new Icon('chevron-left'), Text::create(' ' . $this->translate('Previous'))],
+                Url::fromPath('appclusters', $prevParams),
+                ['class' => 'ac-action-btn']
+            ));
+        }
+        if ($page < $totalPages) {
+            $nextParams = $baseParams;
+            $nextParams['page'] = (string) ($page + 1);
+            $controls->addHtml(new Link(
+                [Text::create($this->translate('Next') . ' '), new Icon('chevron-right')],
+                Url::fromPath('appclusters', $nextParams),
+                ['class' => 'ac-action-btn']
+            ));
+        }
+
+        $bar->addHtml($controls);
+
+        return $bar;
     }
 
     private function buildFilterBar(string $filter, string $search, string $sort, ModuleConfig $config): HtmlElement

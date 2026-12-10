@@ -1,4 +1,9 @@
 .env
+.env.example
+.dockerignore
+Dockerfile
+docker-compose.yml
+docker/
 .DS_Store
 Thumbs.db
 *.log

@@ -363,27 +363,35 @@
     &.ac-health-pending { background: @color-pending; }
 }
 
-// Host preview list inside cards
-.ac-host-preview-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+// Compact host state breakdown inside summary cards
+.ac-host-breakdown {
     display: flex;
-    flex-direction: column;
-    gap: 0.25em;
-    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45em 0.7em;
+    font-size: 0.84em;
+    color: @text-color;
+    padding: 0.25em 0;
 }
 
-.ac-host-preview-item {
-    display: flex;
+.ac-state-counter {
+    display: inline-flex;
     align-items: center;
-    gap: 0.45em;
-    padding: 0.22em 0.35em;
-    border-radius: 4px;
-    font-size: 0.88em;
+    gap: 0.32em;
+    color: @text-color-light;
 
-    &:hover {
-        background: @body-bg-color;
+    strong {
+        color: @text-color;
+    }
+}
+
+.ac-breakdown-note {
+    margin-left: auto;
+    font-size: 0.9em;
+    font-weight: 600;
+
+    &.ac-breakdown-problem {
+        color: @color-critical;
     }
 }
 
@@ -398,27 +406,6 @@
     &.ac-dot-warning { background: @color-warning; }
     &.ac-dot-critical { background: @color-critical; }
     &.ac-dot-pending { background: @color-pending; }
-}
-
-.ac-host-link {
-    color: @text-color;
-    text-decoration: none;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    flex: 1;
-
-    &:hover {
-        color: @icinga-blue;
-        text-decoration: underline;
-    }
-}
-
-.ac-host-preview-tags {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25em;
-    flex-shrink: 0;
 }
 
 .ac-mini-tag {
@@ -436,20 +423,89 @@
     &.ac-mini-info { background: @gray-lighter; color: @text-color; }
 }
 
-.ac-more-hosts-link {
-    display: inline-block;
-    margin-top: 0.4em;
-    font-size: 0.82em;
-    font-weight: 600;
-}
-
-.ac-card-footer {
-    margin-top: 0.65em;
-    padding-top: 0.55em;
+.ac-card-related {
+    margin-top: 0.55em;
+    padding-top: 0.5em;
     border-top: 1px dashed @gray-lighter;
     display: flex;
     flex-direction: column;
     gap: 0.35em;
+}
+
+.ac-card-actions {
+    margin-top: auto;
+    padding-top: 0.65em;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4em;
+}
+
+.ac-drilldown-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32em;
+    padding: 0.32em 0.65em;
+    border-radius: 5px;
+    border: 1px solid @gray-light;
+    background: @body-bg-color;
+    color: @text-color;
+    font-size: 0.82em;
+    font-weight: 600;
+    text-decoration: none;
+
+    &:hover {
+        border-color: @icinga-blue;
+        color: @icinga-blue;
+        text-decoration: none;
+    }
+
+    &.ac-drilldown-primary {
+        border-color: rgba(0, 149, 191, 0.45);
+        background: rgba(0, 149, 191, 0.12);
+        color: @icinga-blue;
+
+        &:hover {
+            background: rgba(0, 149, 191, 0.22);
+        }
+    }
+
+    &.ac-drilldown-problems {
+        border-color: rgba(255, 85, 102, 0.45);
+        background: rgba(255, 85, 102, 0.12);
+        color: @color-critical;
+
+        &:hover {
+            background: rgba(255, 85, 102, 0.22);
+        }
+    }
+
+    &.ac-drilldown-map {
+        margin-left: auto;
+    }
+}
+
+// Pagination bar (Overview & Cluster Detail)
+.ac-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6em;
+    padding: 0.65em 0 0.8em;
+    border-top: 1px solid @gray-lighter;
+    margin-top: 0.6em;
+}
+
+.ac-pagination-info {
+    font-size: 0.85em;
+    color: @text-color-light;
+}
+
+.ac-pagination-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
 }
 
 .ac-related-label {
@@ -524,6 +580,26 @@
     justify-content: space-between;
     gap: 0.6em;
     margin-bottom: 0.75em;
+}
+
+.ac-detail-hero-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4em;
+}
+
+.ac-detail-search-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45em;
+    margin-bottom: 0.6em;
+}
+
+.ac-detail-search-input {
+    flex: 1;
+    min-width: 12em;
 }
 
 .ac-detail-title-wrap {
@@ -973,6 +1049,52 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.4em;
+}
+
+.ac-inspector-summary {
+    font-size: 0.84em;
+    color: @text-color-light;
+}
+
+.ac-inspector-hosts-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4em;
+}
+
+.ac-inspector-host-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55em;
+}
+
+.ac-inspector-loading,
+.ac-inspector-empty {
+    font-size: 0.85em;
+    color: @text-color-light;
+    padding: 0.6em 0.5em;
+    border-radius: 5px;
+    border: 1px dashed @gray-lighter;
+    text-align: center;
+}
+
+.ac-inspector-pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4em;
+    padding-top: 0.35em;
+
+    button:disabled {
+        opacity: 0.45;
+        cursor: default;
+    }
+}
+
+.ac-inspector-pager-info {
+    font-size: 0.82em;
+    color: @text-color-light;
 }
 
 .ac-inspector-host {

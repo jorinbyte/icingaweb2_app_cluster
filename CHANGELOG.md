@@ -2,6 +2,18 @@
 
 All notable changes to **App Clusters** (`appclusters`) are documented in this file.
 
+## [v0.2.0] - 2026-12-10
+
+### Changed
+- **Low-Memory Summary-First Architecture**: Rewrote `ClusterRepository` and `ClusterBuilder` so Cluster Overview, Cluster Map, and `/appclusters/data` stream `PDO::FETCH_NUM` rows, intern cluster IDs to compact integers, track per-host state in single-integer bitmasks, and aggregate service counts in SQL (`GROUP BY host_id`) without hydrating Host/Service ORM objects or retaining per-host arrays.
+- **Summary-Only Cluster Cards with Drilldown**: Removed per-host preview lists from `ClusterCard` in favor of compact host state breakdowns, proportional health bars, service pills, connected cluster chips, and direct **Drill down**, **Problems**, and **Map** action buttons.
+- **SQL-Scoped & Paginated Drilldowns**: Rewrote `fetchSingleCluster()` and `ClusterDetail` to filter `customvar_flat`, `host`, and `service` strictly to the target cluster's host IDs, paginate member hosts (`hosts_per_page`), search hosts inline, load live Redis outputs and problem services only for the active page, and link directly to `icingadb/hosts`.
+- **Lazy Cluster Map Inspector**: Stripped per-host arrays from initial map JSON (`data-ac-initial`) and `/appclusters/data` polling; clicking any cluster node or shared link now lazily fetches paginated hosts via `/appclusters/data/cluster` and `/appclusters/data/link`.
+- **Overview Pagination & Config Settings**: Added `clusters_per_page` and `hosts_per_page` configuration options replacing `max_preview_hosts`.
+
+### Removed
+- Removed local Docker test stack files (`Dockerfile`, `docker-compose.yml`, `.dockerignore`, `.env.example`, `docker/`) from the repository so releases contain only production module files.
+
 ## [v0.1.0] - 2026-12-09
 
 ### Added

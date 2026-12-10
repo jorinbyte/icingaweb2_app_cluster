@@ -19,7 +19,8 @@ class ModuleConfig
 
     public const DEFAULT_APPID_VAR = 'appid';
     public const DEFAULT_REFRESH_INTERVAL = 30;
-    public const DEFAULT_MAX_PREVIEW_HOSTS = 6;
+    public const DEFAULT_CLUSTERS_PER_PAGE = 60;
+    public const DEFAULT_HOSTS_PER_PAGE = 50;
 
     public const MAX_VAR_NAME_LENGTH = 128;
 
@@ -42,7 +43,10 @@ class ModuleConfig
     private $defaultSort;
 
     /** @var int */
-    private $maxPreviewHosts;
+    private $clustersPerPage;
+
+    /** @var int */
+    private $hostsPerPage;
 
     public function __construct(
         string $appIdVar = self::DEFAULT_APPID_VAR,
@@ -51,7 +55,8 @@ class ModuleConfig
         bool $includeServices = true,
         int $refreshInterval = self::DEFAULT_REFRESH_INTERVAL,
         string $defaultSort = self::SORT_SEVERITY,
-        int $maxPreviewHosts = self::DEFAULT_MAX_PREVIEW_HOSTS
+        int $clustersPerPage = self::DEFAULT_CLUSTERS_PER_PAGE,
+        int $hostsPerPage = self::DEFAULT_HOSTS_PER_PAGE
     ) {
         $this->appIdVar = self::normalizeVarName($appIdVar, self::DEFAULT_APPID_VAR);
         $this->caseSensitive = $caseSensitive;
@@ -59,7 +64,8 @@ class ModuleConfig
         $this->includeServices = $includeServices;
         $this->refreshInterval = $refreshInterval <= 0 ? 0 : max(5, min(3600, $refreshInterval));
         $this->defaultSort = self::normalizeSort($defaultSort);
-        $this->maxPreviewHosts = max(2, min(20, $maxPreviewHosts));
+        $this->clustersPerPage = max(12, min(500, $clustersPerPage));
+        $this->hostsPerPage = max(10, min(250, $hostsPerPage));
     }
 
     public static function load(): self
@@ -72,7 +78,8 @@ class ModuleConfig
         $includeServices = self::toBool($cfg->get('health', 'include_services', '1'), true);
         $refreshInterval = (int) $cfg->get('display', 'refresh_interval', (string) self::DEFAULT_REFRESH_INTERVAL);
         $defaultSort = (string) $cfg->get('display', 'default_sort', self::SORT_SEVERITY);
-        $maxPreviewHosts = (int) $cfg->get('display', 'max_preview_hosts', (string) self::DEFAULT_MAX_PREVIEW_HOSTS);
+        $clustersPerPage = (int) $cfg->get('display', 'clusters_per_page', (string) self::DEFAULT_CLUSTERS_PER_PAGE);
+        $hostsPerPage = (int) $cfg->get('display', 'hosts_per_page', (string) self::DEFAULT_HOSTS_PER_PAGE);
 
         return new self(
             $appIdVar,
@@ -81,7 +88,8 @@ class ModuleConfig
             $includeServices,
             $refreshInterval,
             $defaultSort,
-            $maxPreviewHosts
+            $clustersPerPage,
+            $hostsPerPage
         );
     }
 
@@ -115,9 +123,14 @@ class ModuleConfig
         return $this->defaultSort;
     }
 
-    public function getMaxPreviewHosts(): int
+    public function getClustersPerPage(): int
     {
-        return $this->maxPreviewHosts;
+        return $this->clustersPerPage;
+    }
+
+    public function getHostsPerPage(): int
+    {
+        return $this->hostsPerPage;
     }
 
     public static function normalizeSort(?string $sort, string $fallback = self::SORT_SEVERITY): string

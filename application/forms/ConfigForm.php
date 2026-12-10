@@ -54,7 +54,7 @@ class ConfigForm extends Form
         $this->addElement('checkbox', 'include_services', [
             'label'       => $this->translate('Include Service Health in Cluster Status'),
             'description' => $this->translate(
-                'Roll up service WARNING / CRITICAL / UNKNOWN states into each host and cluster status.'
+                'Aggregate service WARNING / CRITICAL / UNKNOWN states in SQL into each cluster summary.'
             ),
             'value'       => $cfg->includeServices() ? 1 : 0,
         ]);
@@ -92,16 +92,29 @@ class ConfigForm extends Form
             ],
         ]);
 
-        $this->addElement('number', 'max_preview_hosts', [
-            'label'       => $this->translate('Hosts Previewed per Card'),
-            'description' => $this->translate('Maximum number of hosts previewed directly on each cluster card (2–20).'),
-            'value'       => $cfg->getMaxPreviewHosts(),
+        $this->addElement('number', 'clusters_per_page', [
+            'label'       => $this->translate('Clusters per Overview Page'),
+            'description' => $this->translate('Maximum number of cluster summary cards rendered per page (12–500).'),
+            'value'       => $cfg->getClustersPerPage(),
             'required'    => true,
-            'min'         => 2,
-            'max'         => 20,
+            'min'         => 12,
+            'max'         => 500,
             'validators'  => [
                 ['Digits', false],
-                ['Between', false, ['min' => 2, 'max' => 20]],
+                ['Between', false, ['min' => 12, 'max' => 500]],
+            ],
+        ]);
+
+        $this->addElement('number', 'hosts_per_page', [
+            'label'       => $this->translate('Hosts per Drilldown Page'),
+            'description' => $this->translate('Maximum number of member hosts loaded per page when drilling into a cluster (10–250).'),
+            'value'       => $cfg->getHostsPerPage(),
+            'required'    => true,
+            'min'         => 10,
+            'max'         => 250,
+            'validators'  => [
+                ['Digits', false],
+                ['Between', false, ['min' => 10, 'max' => 250]],
             ],
         ]);
     }
@@ -120,7 +133,8 @@ class ConfigForm extends Form
 
         $refresh = (int) ($values['refresh_interval'] ?? ModuleConfig::DEFAULT_REFRESH_INTERVAL);
         $refresh = $refresh <= 0 ? 0 : max(5, min(3600, $refresh));
-        $maxPreview = max(2, min(20, (int) ($values['max_preview_hosts'] ?? ModuleConfig::DEFAULT_MAX_PREVIEW_HOSTS)));
+        $clustersPerPage = max(12, min(500, (int) ($values['clusters_per_page'] ?? ModuleConfig::DEFAULT_CLUSTERS_PER_PAGE)));
+        $hostsPerPage = max(10, min(250, (int) ($values['hosts_per_page'] ?? ModuleConfig::DEFAULT_HOSTS_PER_PAGE)));
         $defaultSort = ModuleConfig::normalizeSort((string) ($values['default_sort'] ?? ModuleConfig::SORT_SEVERITY));
 
         $config = Config::module('appclusters');
@@ -135,7 +149,8 @@ class ConfigForm extends Form
         $config->setSection('display', [
             'default_sort'      => $defaultSort,
             'refresh_interval'  => (string) $refresh,
-            'max_preview_hosts' => (string) $maxPreview,
+            'clusters_per_page' => (string) $clustersPerPage,
+            'hosts_per_page'    => (string) $hostsPerPage,
         ]);
         $config->saveIni();
 

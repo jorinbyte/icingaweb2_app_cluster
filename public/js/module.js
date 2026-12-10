@@ -4,6 +4,7 @@
     var SVG_NS = 'http://www.w3.org/2000/svg';
     var NODE_W = 240;
     var NODE_H = 104;
+    var INSPECTOR_PAGE_SIZE = 25;
 
     var STATUS_COLORS = {
         ok: '#44bb77',
@@ -72,8 +73,30 @@
         }
     }
 
+    function fetchJson(url) {
+        return fetch(url, {
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        }).then(function (resp) {
+            if (!resp.ok) {
+                return null;
+            }
+            var ct = resp.headers.get('content-type') || '';
+            if (ct.toLowerCase().indexOf('application/json') === -1) {
+                return null;
+            }
+            return resp.json();
+        });
+    }
+
     /**
      * Interactive SVG Cluster Relationship Map controller.
+     *
+     * Holds only lightweight cluster & link summaries in memory; clicking a cluster or link
+     * lazily fetches that single target's paginated hosts on demand.
      */
     function ClusterMapView(rootEl) {
         this.rootEl = rootEl;
@@ -84,6 +107,8 @@
         this.metaEl = rootEl.querySelector('[data-ac-meta]');
 
         this.dataUrl = rootEl.getAttribute('data-ac-data-url') || '';
+        this.clusterDataUrl = rootEl.getAttribute('data-ac-cluster-data-url') || '';
+        this.linkDataUrl = rootEl.getAttribute('data-ac-link-data-url') || '';
         this.clusterUrl = rootEl.getAttribute('data-ac-cluster-url') || '';
         this.hostUrl = rootEl.getAttribute('data-ac-host-url') || '';
         this.servicesUrl = rootEl.getAttribute('data-ac-services-url') || '';
@@ -93,10 +118,16 @@
         this.dataset = { clusters: [], links: [], summary: {} };
         this.positions = {};
         this.selectedClusterId = null;
+        this.selectedLink = null;
         this.selectedLinkKey = null;
+        this.inspectorProblemsOnly = false;
+        this.inspectorPage = 1;
+        this.inspectorReqSeq = 0;
+
         this.problemsOnly = false;
         this.sharedOnly = false;
         this.searchQuery = '';
+        this.searchTimer = null;
 
         this.panX = 0;
         this.panY = 0;
@@ -136,6 +167,8 @@
             } catch (e) {
                 this.dataset = { clusters: [], links: [], summary: {} };
             }
+            // Free the raw serialized JSON string from the DOM attribute immediately
+            this.rootEl.removeAttribute('data-ac-initial');
         },
 
         bindEvents: function () {
@@ -143,12 +176,24 @@
 
             if (this.searchEl) {
                 this.searchEl.addEventListener('input', function () {
-                    self.searchQuery = self.searchEl.value.trim().toLowerCase();
-                    self.render();
+                    if (self.searchTimer) {
+                        window.clearTimeout(self.searchTimer);
+                    }
+                    self.searchTimer = window.setTimeout(function () {
+                        self.searchTimer = null;
+                        self.searchQuery = self.searchEl.value.trim().toLowerCase();
+                        self.render();
+                    }, 150);
                 });
                 this.searchEl.addEventListener('keydown', function (ev) {
                     if (ev.key === 'Enter') {
                         ev.preventDefault();
+                        if (self.searchTimer) {
+                            window.clearTimeout(self.searchTimer);
+                            self.searchTimer = null;
+                        }
+                        self.searchQuery = self.searchEl.value.trim().toLowerCase();
+                        self.render();
                         var vis = self.getVisibleData();
                         if (vis.clusters.length > 0) {
                             self.selectCluster(vis.clusters[0].id, true);
@@ -189,7 +234,7 @@
                         } else if (act === 'fit') {
                             self.fitToView();
                         } else if (act === 'refresh') {
-                            self.fetchLiveData();
+                            self.fetchLiveData(true);
                         }
                     });
                 })(actions[j]);
@@ -266,20 +311,8 @@
                 if (sharedOnly && (!c.related_count || c.related_count === 0)) {
                     continue;
                 }
-                if (q !== '') {
-                    var hit = String(c.id || '').toLowerCase().indexOf(q) !== -1;
-                    if (!hit && Array.isArray(c.hosts)) {
-                        for (var h = 0; h < c.hosts.length; h++) {
-                            var hn = String(c.hosts[h].display_name || c.hosts[h].name || '').toLowerCase();
-                            if (hn.indexOf(q) !== -1) {
-                                hit = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (!hit) {
-                        continue;
-                    }
+                if (q !== '' && String(c.id || '').toLowerCase().indexOf(q) === -1) {
+                    continue;
                 }
                 visibleClusters.push(c);
                 visibleMap[c.id] = c;
@@ -324,44 +357,68 @@
                 }
             }
 
-            // Place connected clusters on an inner circle
-            var innerR = Math.max(240, connected.length * 64);
-            for (var c = 0; c < connected.length; c++) {
-                var angle = (2 * Math.PI * c) / connected.length - Math.PI / 2;
-                pos[connected[c].id] = {
-                    x: Math.cos(angle) * innerR,
-                    y: Math.sin(angle) * (innerR * 0.78)
-                };
-            }
+            // Place connected clusters on an inner circle or concentric rings for large graphs
+            var maxY = 0;
+            if (connected.length <= 120) {
+                var innerR = Math.max(240, connected.length * 64);
+                for (var c = 0; c < connected.length; c++) {
+                    var angle = (2 * Math.PI * c) / connected.length - Math.PI / 2;
+                    pos[connected[c].id] = {
+                        x: Math.cos(angle) * innerR,
+                        y: Math.sin(angle) * (innerR * 0.78)
+                    };
+                }
 
-            // Run lightweight deterministic force iterations to keep linked clusters cozy without overlap
-            var minDistX = NODE_W + 70;
-            var minDistY = NODE_H + 65;
-            for (var iter = 0; iter < 35; iter++) {
-                for (var a = 0; a < connected.length; a++) {
-                    for (var b = a + 1; b < connected.length; b++) {
-                        var pA = pos[connected[a].id];
-                        var pB = pos[connected[b].id];
-                        var dx = pB.x - pA.x;
-                        var dy = pB.y - pA.y;
-                        var overlapX = minDistX - Math.abs(dx);
-                        var overlapY = minDistY - Math.abs(dy);
-                        if (overlapX > 0 && overlapY > 0) {
-                            var pushX = (dx >= 0 ? 1 : -1) * (overlapX * 0.25);
-                            var pushY = (dy >= 0 ? 1 : -1) * (overlapY * 0.25);
-                            pA.x -= pushX;
-                            pA.y -= pushY;
-                            pB.x += pushX;
-                            pB.y += pushY;
+                // Lightweight deterministic overlap separation for small/medium graphs
+                var minDistX = NODE_W + 70;
+                var minDistY = NODE_H + 65;
+                var iters = connected.length <= 40 ? 35 : 15;
+                for (var iter = 0; iter < iters; iter++) {
+                    for (var a = 0; a < connected.length; a++) {
+                        for (var b = a + 1; b < connected.length; b++) {
+                            var pA = pos[connected[a].id];
+                            var pB = pos[connected[b].id];
+                            var dx = pB.x - pA.x;
+                            var dy = pB.y - pA.y;
+                            var overlapX = minDistX - Math.abs(dx);
+                            var overlapY = minDistY - Math.abs(dy);
+                            if (overlapX > 0 && overlapY > 0) {
+                                var pushX = (dx >= 0 ? 1 : -1) * (overlapX * 0.25);
+                                var pushY = (dy >= 0 ? 1 : -1) * (overlapY * 0.25);
+                                pA.x -= pushX;
+                                pA.y -= pushY;
+                                pB.x += pushX;
+                                pB.y += pushY;
+                            }
                         }
                     }
+                }
+                maxY = innerR * 0.85;
+            } else {
+                // O(N) concentric ring layout for very large topologies (>120 connected clusters)
+                var ringIdx = 0;
+                var placed = 0;
+                while (placed < connected.length) {
+                    var ringR = 320 + ringIdx * (NODE_W + 120);
+                    var capacity = Math.max(8, Math.floor((2 * Math.PI * ringR) / (NODE_W + 50)));
+                    var sliceCount = Math.min(capacity, connected.length - placed);
+                    for (var s = 0; s < sliceCount; s++) {
+                        var ang = (2 * Math.PI * s) / sliceCount - Math.PI / 2;
+                        pos[connected[placed + s].id] = {
+                            x: Math.cos(ang) * ringR,
+                            y: Math.sin(ang) * ringR
+                        };
+                    }
+                    placed += sliceCount;
+                    maxY = ringR;
+                    ringIdx++;
                 }
             }
 
             // Place isolated clusters neatly in rows below or in a grid when none are connected
             if (isolated.length > 0) {
-                var cols = Math.max(1, Math.min(4, Math.ceil(Math.sqrt(isolated.length))));
-                var startY = connected.length > 0 ? (innerR * 0.85 + NODE_H + 90) : 0;
+                var cols = Math.max(1, Math.min(6, Math.ceil(Math.sqrt(isolated.length))));
+                var startY = connected.length > 0 ? (maxY + NODE_H + 90) : 0;
                 var spacingX = NODE_W + 64;
                 var spacingY = NODE_H + 54;
                 for (var k = 0; k < isolated.length; k++) {
@@ -655,7 +712,6 @@
             this.viewportG.appendChild(nodeLayer);
 
             this.applyTransform();
-            this.refreshInspectorIfOpen();
         },
 
         applyTransform: function () {
@@ -732,7 +788,10 @@
 
         selectCluster: function (clusterId, shouldCenter) {
             this.selectedClusterId = clusterId;
+            this.selectedLink = null;
             this.selectedLinkKey = null;
+            this.inspectorProblemsOnly = false;
+            this.inspectorPage = 1;
             this.render();
             if (shouldCenter) {
                 this.centerOnCluster(clusterId);
@@ -742,7 +801,9 @@
 
         selectLink: function (linkObj, linkKey) {
             this.selectedLinkKey = linkKey;
+            this.selectedLink = linkObj;
             this.selectedClusterId = null;
+            this.inspectorPage = 1;
             this.render();
             this.openLinkInspector(linkObj);
         },
@@ -752,9 +813,12 @@
                 return;
             }
             this.selectedClusterId = null;
+            this.selectedLink = null;
             this.selectedLinkKey = null;
+            this.inspectorReqSeq++;
             if (this.inspectorEl) {
                 this.inspectorEl.classList.add('ac-inspector-hidden');
+                clearEl(this.inspectorEl);
             }
             this.render();
         },
@@ -767,15 +831,6 @@
                 }
             }
             return null;
-        },
-
-        refreshInspectorIfOpen: function () {
-            if (!this.inspectorEl || this.inspectorEl.classList.contains('ac-inspector-hidden')) {
-                return;
-            }
-            if (this.selectedClusterId) {
-                this.openClusterInspector(this.selectedClusterId);
-            }
         },
 
         openClusterInspector: function (clusterId) {
@@ -815,6 +870,15 @@
             actions.appendChild(focusBtn);
             body.appendChild(actions);
 
+            // Compact summary metrics
+            var hc = cl.host_counts || {};
+            var sumLine = (hc.total || 0) + ' hosts (' + (hc.up || 0) + ' UP';
+            if ((hc.down || 0) > 0) { sumLine += ', ' + hc.down + ' DOWN'; }
+            if ((hc.unreachable || 0) > 0) { sumLine += ', ' + hc.unreachable + ' UNREACH'; }
+            if ((hc.multi_app || 0) > 0) { sumLine += ', ' + hc.multi_app + ' multi-app'; }
+            sumLine += ')';
+            body.appendChild(createEl('div', 'ac-inspector-summary', sumLine));
+
             // Related clusters chips
             if (Array.isArray(cl.related_clusters) && cl.related_clusters.length > 0) {
                 var relBox = createEl('div');
@@ -834,15 +898,102 @@
                 body.appendChild(relBox);
             }
 
-            // Hosts list
-            var hosts = cl.hosts || [];
-            body.appendChild(createEl('div', 'ac-related-label', 'Member hosts (' + hosts.length + '):'));
+            // Lazy drilldown header + Problems Only toggle
+            var hostsHead = createEl('div', 'ac-inspector-hosts-head');
+            var hostsLabel = createEl('div', 'ac-related-label', 'Member hosts (' + (hc.total || 0) + '):');
+            hostsHead.appendChild(hostsLabel);
 
-            for (var i = 0; i < hosts.length; i++) {
-                body.appendChild(this.buildInspectorHostCard(hosts[i]));
-            }
+            var probToggle = createEl(
+                'button',
+                'ac-filter-pill' + (this.inspectorProblemsOnly ? ' ac-filter-pill-active' : ''),
+                this.inspectorProblemsOnly ? 'Showing Problems' : 'Problems Only'
+            );
+            probToggle.type = 'button';
+            probToggle.addEventListener('click', function () {
+                self.inspectorProblemsOnly = !self.inspectorProblemsOnly;
+                self.inspectorPage = 1;
+                self.openClusterInspector(clusterId);
+            });
+            hostsHead.appendChild(probToggle);
+            body.appendChild(hostsHead);
+
+            var hostListContainer = createEl('div', 'ac-inspector-host-list');
+            hostListContainer.appendChild(createEl('div', 'ac-inspector-loading', 'Loading hosts\u2026'));
+            body.appendChild(hostListContainer);
 
             this.inspectorEl.appendChild(body);
+            this.loadClusterHostsIntoInspector(clusterId, hostListContainer, hostsLabel);
+        },
+
+        loadClusterHostsIntoInspector: function (clusterId, containerEl, labelEl) {
+            var self = this;
+            var reqId = ++this.inspectorReqSeq;
+            var params = {
+                id: clusterId,
+                page: this.inspectorPage,
+                limit: INSPECTOR_PAGE_SIZE
+            };
+            if (this.inspectorProblemsOnly) {
+                params.problems = '1';
+            }
+
+            var url = safeSameOriginUrl(this.clusterDataUrl, params);
+            if (url === '#') {
+                clearEl(containerEl);
+                containerEl.appendChild(createEl('div', 'ac-inspector-empty', 'Unable to load hosts.'));
+                return;
+            }
+
+            fetchJson(url)
+                .then(function (payload) {
+                    if (self.isDestroyed || reqId !== self.inspectorReqSeq) {
+                        return;
+                    }
+                    clearEl(containerEl);
+                    if (!payload || !payload.ok || !payload.data || !payload.data.cluster) {
+                        containerEl.appendChild(createEl('div', 'ac-inspector-empty', 'Unable to load hosts for this cluster.'));
+                        return;
+                    }
+
+                    var hosts = payload.data.cluster.hosts || [];
+                    var pg = payload.data.pagination || {};
+                    var totalItems = pg.total_items !== undefined ? pg.total_items : hosts.length;
+
+                    if (labelEl) {
+                        labelEl.textContent = (self.inspectorProblemsOnly ? 'Problem hosts (' : 'Member hosts (') + totalItems + '):';
+                    }
+
+                    if (hosts.length === 0) {
+                        containerEl.appendChild(createEl(
+                            'div',
+                            'ac-inspector-empty',
+                            self.inspectorProblemsOnly
+                                ? 'All hosts and services in this cluster are healthy.'
+                                : 'No hosts found in this cluster.'
+                        ));
+                        return;
+                    }
+
+                    for (var i = 0; i < hosts.length; i++) {
+                        containerEl.appendChild(self.buildInspectorHostCard(hosts[i]));
+                    }
+
+                    if ((pg.total_pages || 1) > 1) {
+                        containerEl.appendChild(self.buildInspectorPager(pg, function (nextPage) {
+                            self.inspectorPage = nextPage;
+                            clearEl(containerEl);
+                            containerEl.appendChild(createEl('div', 'ac-inspector-loading', 'Loading hosts\u2026'));
+                            self.loadClusterHostsIntoInspector(clusterId, containerEl, labelEl);
+                        }));
+                    }
+                })
+                .catch(function () {
+                    if (self.isDestroyed || reqId !== self.inspectorReqSeq) {
+                        return;
+                    }
+                    clearEl(containerEl);
+                    containerEl.appendChild(createEl('div', 'ac-inspector-empty', 'Error loading hosts.'));
+                });
         },
 
         openLinkInspector: function (linkObj) {
@@ -875,29 +1026,109 @@
             nav.appendChild(btnB);
             body.appendChild(nav);
 
-            // Resolve full host objects from source cluster
-            var srcCluster = this.findCluster(linkObj.source);
-            var sharedHosts = [];
-            if (srcCluster && Array.isArray(srcCluster.hosts)) {
-                for (var i = 0; i < srcCluster.hosts.length; i++) {
-                    var h = srcCluster.hosts[i];
-                    if (Array.isArray(h.appids) && h.appids.indexOf(linkObj.target) !== -1) {
-                        sharedHosts.push(h);
-                    }
-                }
-            }
-
-            body.appendChild(createEl(
+            var labelEl = createEl(
                 'div',
                 'ac-related-label',
-                'Shared multi-app hosts (' + sharedHosts.length + '):'
-            ));
+                'Shared multi-app hosts (' + (linkObj.shared_count || 0) + '):'
+            );
+            body.appendChild(labelEl);
 
-            for (var s = 0; s < sharedHosts.length; s++) {
-                body.appendChild(this.buildInspectorHostCard(sharedHosts[s]));
-            }
+            var hostListContainer = createEl('div', 'ac-inspector-host-list');
+            hostListContainer.appendChild(createEl('div', 'ac-inspector-loading', 'Loading shared hosts\u2026'));
+            body.appendChild(hostListContainer);
 
             this.inspectorEl.appendChild(body);
+            this.loadLinkHostsIntoInspector(linkObj, hostListContainer, labelEl);
+        },
+
+        loadLinkHostsIntoInspector: function (linkObj, containerEl, labelEl) {
+            var self = this;
+            var reqId = ++this.inspectorReqSeq;
+            var url = safeSameOriginUrl(this.linkDataUrl, {
+                source: linkObj.source,
+                target: linkObj.target,
+                page: this.inspectorPage,
+                limit: INSPECTOR_PAGE_SIZE
+            });
+            if (url === '#') {
+                clearEl(containerEl);
+                containerEl.appendChild(createEl('div', 'ac-inspector-empty', 'Unable to load shared hosts.'));
+                return;
+            }
+
+            fetchJson(url)
+                .then(function (payload) {
+                    if (self.isDestroyed || reqId !== self.inspectorReqSeq) {
+                        return;
+                    }
+                    clearEl(containerEl);
+                    if (!payload || !payload.ok || !payload.data) {
+                        containerEl.appendChild(createEl('div', 'ac-inspector-empty', 'No shared hosts found.'));
+                        return;
+                    }
+
+                    var hosts = payload.data.hosts || [];
+                    var pg = payload.data.pagination || {};
+                    if (labelEl) {
+                        labelEl.textContent = 'Shared multi-app hosts (' + (pg.total_items !== undefined ? pg.total_items : hosts.length) + '):';
+                    }
+
+                    if (hosts.length === 0) {
+                        containerEl.appendChild(createEl('div', 'ac-inspector-empty', 'No shared hosts found.'));
+                        return;
+                    }
+
+                    for (var s = 0; s < hosts.length; s++) {
+                        containerEl.appendChild(self.buildInspectorHostCard(hosts[s]));
+                    }
+
+                    if ((pg.total_pages || 1) > 1) {
+                        containerEl.appendChild(self.buildInspectorPager(pg, function (nextPage) {
+                            self.inspectorPage = nextPage;
+                            clearEl(containerEl);
+                            containerEl.appendChild(createEl('div', 'ac-inspector-loading', 'Loading shared hosts\u2026'));
+                            self.loadLinkHostsIntoInspector(linkObj, containerEl, labelEl);
+                        }));
+                    }
+                })
+                .catch(function () {
+                    if (self.isDestroyed || reqId !== self.inspectorReqSeq) {
+                        return;
+                    }
+                    clearEl(containerEl);
+                    containerEl.appendChild(createEl('div', 'ac-inspector-empty', 'Error loading shared hosts.'));
+                });
+        },
+
+        buildInspectorPager: function (pg, onPageChange) {
+            var pager = createEl('div', 'ac-inspector-pager');
+            var page = pg.page || 1;
+            var totalPages = pg.total_pages || 1;
+
+            var prevBtn = createEl('button', 'ac-action-btn', '\u2039 Prev');
+            prevBtn.type = 'button';
+            prevBtn.disabled = page <= 1;
+            prevBtn.addEventListener('click', function () {
+                if (page > 1) {
+                    onPageChange(page - 1);
+                }
+            });
+
+            var info = createEl('span', 'ac-inspector-pager-info', 'Page ' + page + ' / ' + totalPages);
+
+            var nextBtn = createEl('button', 'ac-action-btn', 'Next \u203a');
+            nextBtn.type = 'button';
+            nextBtn.disabled = page >= totalPages;
+            nextBtn.addEventListener('click', function () {
+                if (page < totalPages) {
+                    onPageChange(page + 1);
+                }
+            });
+
+            pager.appendChild(prevBtn);
+            pager.appendChild(info);
+            pager.appendChild(nextBtn);
+            return pager;
         },
 
         buildInspectorHostCard: function (h) {
@@ -957,11 +1188,11 @@
                     self.destroy();
                     return;
                 }
-                self.fetchLiveData();
+                self.fetchLiveData(false);
             }, this.refreshSeconds * 1000);
         },
 
-        fetchLiveData: function () {
+        fetchLiveData: function (refreshInspector) {
             var self = this;
             if (!this.dataUrl || this.isFetching) {
                 return;
@@ -971,27 +1202,18 @@
                 return;
             }
             this.isFetching = true;
-            fetch(url, {
-                credentials: 'same-origin',
-                headers: {
-                    Accept: 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest'
-                }
-            })
-                .then(function (resp) {
-                    if (!resp.ok) {
-                        return null;
-                    }
-                    var ct = resp.headers.get('content-type') || '';
-                    if (ct.toLowerCase().indexOf('application/json') === -1) {
-                        return null;
-                    }
-                    return resp.json();
-                })
+            fetchJson(url)
                 .then(function (payload) {
                     if (!self.isDestroyed && payload && payload.ok && payload.data) {
                         self.dataset = payload.data;
                         self.render();
+                        if (refreshInspector && self.inspectorEl && !self.inspectorEl.classList.contains('ac-inspector-hidden')) {
+                            if (self.selectedClusterId) {
+                                self.openClusterInspector(self.selectedClusterId);
+                            } else if (self.selectedLink) {
+                                self.openLinkInspector(self.selectedLink);
+                            }
+                        }
                     }
                 })
                 .catch(function () { /* ignore transient network errors */ })
@@ -1002,9 +1224,14 @@
 
         destroy: function () {
             this.isDestroyed = true;
+            this.inspectorReqSeq++;
             if (this.pollTimer) {
                 window.clearInterval(this.pollTimer);
                 this.pollTimer = null;
+            }
+            if (this.searchTimer) {
+                window.clearTimeout(this.searchTimer);
+                this.searchTimer = null;
             }
             window.removeEventListener('mousemove', this._onMouseMove);
             window.removeEventListener('mouseup', this._onMouseUp);

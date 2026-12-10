@@ -86,7 +86,8 @@ Configure settings under **Configuration → Modules → appclusters → Configu
 | --- | --- | --- |
 | `default_sort` | `severity` | Default Cluster Overview sort order: `severity`, `name`, `hosts`, or `shared`. |
 | `refresh_interval` | `30` | Auto-refresh interval in seconds (`0` disables auto-refresh; minimum `5`, maximum `3600`). |
-| `max_preview_hosts` | `6` | Maximum number of member hosts previewed directly inside each Cluster Card (`2`–`20`). |
+| `clusters_per_page` | `60` | Maximum number of cluster summary cards rendered per Overview page (`12`–`500`). |
+| `hosts_per_page` | `50` | Maximum number of member hosts loaded per page when drilling down into a cluster (`10`–`250`). |
 
 ### Complete Example `/etc/icingaweb2/modules/appclusters/config.ini`
 
@@ -102,5 +103,6 @@ use_hard_state = "0"
 [display]
 default_sort = "severity"
 refresh_interval = "30"
-max_preview_hosts = "6"
+clusters_per_page = "60"
+hosts_per_page = "50"
 ```

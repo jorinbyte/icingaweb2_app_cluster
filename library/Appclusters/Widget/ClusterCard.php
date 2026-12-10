@@ -12,8 +12,10 @@ use ipl\Web\Widget\Icon;
 use ipl\Web\Widget\Link;
 
 /**
- * Native IPL card representing a single App ID cluster, its host & service health,
- * preview of member hosts (with multi-app badges), and links to related clusters.
+ * Lightweight native IPL summary card for a single App ID cluster.
+ *
+ * Intentionally renders aggregated host/service counts and connected-cluster chips without
+ * listing individual hosts, offering direct drilldowns into the paginated Cluster Detail view.
  */
 class ClusterCard extends BaseHtmlElement
 {
@@ -24,19 +26,15 @@ class ClusterCard extends BaseHtmlElement
     /** @var array<string, mixed> */
     private $cluster;
 
-    /** @var int */
-    private $maxPreviewHosts;
-
     /** @var bool */
     private $includeServices;
 
     /**
      * @param array<string, mixed> $cluster
      */
-    public function __construct(array $cluster, int $maxPreviewHosts = 6, bool $includeServices = true)
+    public function __construct(array $cluster, bool $includeServices = true)
     {
         $this->cluster = $cluster;
-        $this->maxPreviewHosts = max(1, $maxPreviewHosts);
         $this->includeServices = $includeServices;
     }
 
@@ -46,12 +44,13 @@ class ClusterCard extends BaseHtmlElement
         $clusterId = (string) ($this->cluster['id'] ?? '');
         $hostCounts = $this->cluster['host_counts'] ?? [];
         $serviceCounts = $this->cluster['service_counts'] ?? [];
-        $hosts = $this->cluster['hosts'] ?? [];
         $related = $this->cluster['related_clusters'] ?? [];
 
         $this->getAttributes()->add('class', ['ac-cluster-card', 'ac-status-' . $status]);
 
         $detailUrl = Url::fromPath('appclusters/cluster', ['id' => $clusterId]);
+        $problemsUrl = Url::fromPath('appclusters/cluster', ['id' => $clusterId, 'problems' => '1']);
+        $mapUrl = Url::fromPath('appclusters/map', ['focus' => $clusterId]);
 
         // --- Header ---
         $titleLink = new Link(
@@ -63,7 +62,7 @@ class ClusterCard extends BaseHtmlElement
             [
                 'class'            => 'ac-card-title',
                 'data-base-target' => '_next',
-                'title'            => sprintf($this->translate('Inspect cluster "%s"'), $clusterId),
+                'title'            => sprintf($this->translate('Inspect hosts in cluster "%s"'), $clusterId),
             ]
         );
 
@@ -73,20 +72,20 @@ class ClusterCard extends BaseHtmlElement
             Text::create(strtoupper($status))
         );
 
-        $header = new HtmlElement(
+        $this->addHtml(new HtmlElement(
             'header',
             Attributes::create(['class' => 'ac-card-header']),
             $titleLink,
             $statusBadge
-        );
-        $this->addHtml($header);
+        ));
 
-        // --- Metrics row ---
+        // --- Host & Multi-App Metrics ---
         $totalHosts = (int) ($hostCounts['total'] ?? 0);
         $upHosts = (int) ($hostCounts['up'] ?? 0);
         $downHosts = (int) ($hostCounts['down'] ?? 0);
         $unreachableHosts = (int) ($hostCounts['unreachable'] ?? 0);
         $pendingHosts = (int) ($hostCounts['pending'] ?? 0);
+        $problemHosts = (int) ($hostCounts['problems'] ?? 0);
         $multiAppCount = (int) ($hostCounts['multi_app'] ?? 0);
 
         $metrics = new HtmlElement('div', Attributes::create(['class' => 'ac-card-metrics']));
@@ -152,7 +151,7 @@ class ClusterCard extends BaseHtmlElement
 
         $this->addHtml($metrics);
 
-        // --- Proportional health bar ---
+        // --- Proportional Host Health Bar ---
         if ($totalHosts > 0) {
             $bar = new HtmlElement('div', Attributes::create([
                 'class' => 'ac-health-bar',
@@ -185,89 +184,36 @@ class ClusterCard extends BaseHtmlElement
             $this->addHtml($bar);
         }
 
-        // --- Host preview list ---
-        $hostList = new HtmlElement('ul', Attributes::create(['class' => 'ac-host-preview-list']));
-        $previewHosts = array_slice($hosts, 0, $this->maxPreviewHosts);
-
-        foreach ($previewHosts as $host) {
-            $effStatus = self::safeStatus((string) ($host['effective_status'] ?? 'pending'));
-            $hostName = (string) ($host['name'] ?? '');
-            $displayName = (string) ($host['display_name'] ?? $hostName);
-            $otherAppIds = $host['other_appids'] ?? [];
-            $hostStateLabel = (string) ($host['state_label'] ?? 'PENDING');
-
-            $row = new HtmlElement('li', Attributes::create(['class' => 'ac-host-preview-item']));
-
-            $dot = new HtmlElement('span', Attributes::create([
-                'class' => 'ac-dot ac-dot-' . $effStatus,
-                'title' => $hostStateLabel,
-            ]));
-
-            $hostLink = new Link(
-                Text::create($displayName),
-                Url::fromPath('icingadb/host', ['name' => $hostName]),
-                [
-                    'class'            => 'ac-host-link',
-                    'data-base-target' => '_next',
-                    'title'            => $hostName . ($host['address'] !== '' ? ' (' . $host['address'] . ')' : ''),
-                ]
-            );
-
-            $row->addHtml($dot, $hostLink);
-
-            $tags = new HtmlElement('span', Attributes::create(['class' => 'ac-host-preview-tags']));
-            if ($host['host_state'] !== 'up') {
-                $tags->addHtml(new HtmlElement(
-                    'span',
-                    Attributes::create(['class' => 'ac-mini-tag ac-mini-' . $effStatus]),
-                    Text::create($hostStateLabel)
-                ));
-            } elseif ($this->includeServices && ((int) ($host['services']['critical'] ?? 0) > 0 || (int) ($host['services']['warning'] ?? 0) > 0)) {
-                $svcIssues = (int) ($host['services']['critical'] ?? 0) + (int) ($host['services']['warning'] ?? 0);
-                $tags->addHtml(new HtmlElement(
-                    'span',
-                    Attributes::create(['class' => 'ac-mini-tag ac-mini-' . $effStatus]),
-                    Text::create($svcIssues . ' svc')
-                ));
-            }
-
-            if (! empty($otherAppIds)) {
-                $otherCount = count($otherAppIds);
-                $tags->addHtml(new HtmlElement(
-                    'span',
-                    Attributes::create([
-                        'class' => 'ac-mini-tag ac-mini-multi',
-                        'title' => sprintf($this->translate('Also in: %s'), implode(', ', $otherAppIds)),
-                    ]),
-                    Text::create('+' . $otherCount)
-                ));
-            }
-
-            $row->addHtml($tags);
-            $hostList->addHtml($row);
+        // --- Compact Host State Breakdown (replaces per-host listing) ---
+        $breakdown = new HtmlElement('div', Attributes::create(['class' => 'ac-host-breakdown']));
+        $breakdown->addHtml(
+            $this->buildStateCounter('ok', $upHosts, $this->translate('UP'))
+        );
+        if ($downHosts > 0) {
+            $breakdown->addHtml($this->buildStateCounter('critical', $downHosts, $this->translate('DOWN')));
         }
-
-        $this->addHtml($hostList);
-
-        $remaining = count($hosts) - count($previewHosts);
-        if ($remaining > 0) {
-            $this->addHtml(new Link(
+        if ($unreachableHosts > 0) {
+            $breakdown->addHtml($this->buildStateCounter('warning', $unreachableHosts, $this->translate('UNREACH')));
+        }
+        if ($pendingHosts > 0) {
+            $breakdown->addHtml($this->buildStateCounter('pending', $pendingHosts, $this->translate('PENDING')));
+        }
+        if ($problemHosts > 0) {
+            $breakdown->addHtml(new HtmlElement(
+                'span',
+                Attributes::create(['class' => 'ac-breakdown-note ac-breakdown-problem']),
                 Text::create(sprintf(
-                    $remaining === 1 ? $this->translate('+%d more host') : $this->translate('+%d more hosts'),
-                    $remaining
-                )),
-                $detailUrl,
-                [
-                    'class'            => 'ac-more-hosts-link',
-                    'data-base-target' => '_next',
-                ]
+                    $problemHosts === 1 ? $this->translate('%d host w/ issues') : $this->translate('%d hosts w/ issues'),
+                    $problemHosts
+                ))
             ));
         }
+        $this->addHtml($breakdown);
 
-        // --- Related / Overlapping Clusters footer ---
+        // --- Related / Overlapping Clusters ---
         if (! empty($related)) {
-            $footer = new HtmlElement('footer', Attributes::create(['class' => 'ac-card-footer']));
-            $footer->addHtml(new HtmlElement(
+            $relWrap = new HtmlElement('div', Attributes::create(['class' => 'ac-card-related']));
+            $relWrap->addHtml(new HtmlElement(
                 'span',
                 Attributes::create(['class' => 'ac-related-label']),
                 Text::create($this->translate('Shares hosts with:'))
@@ -288,9 +234,10 @@ class ClusterCard extends BaseHtmlElement
                         'class'            => 'ac-related-chip',
                         'data-base-target' => '_next',
                         'title'            => sprintf(
-                            $this->translate('Shares %d host(s): %s'),
-                            $sharedCount,
-                            implode(', ', $rel['shared_hosts'] ?? [])
+                            $sharedCount === 1
+                                ? $this->translate('Shares %d host — click to drill down')
+                                : $this->translate('Shares %d hosts — click to drill down'),
+                            $sharedCount
                         ),
                     ]
                 ));
@@ -307,9 +254,66 @@ class ClusterCard extends BaseHtmlElement
                 ));
             }
 
-            $footer->addHtml($chips);
-            $this->addHtml($footer);
+            $relWrap->addHtml($chips);
+            $this->addHtml($relWrap);
         }
+
+        // --- Drilldown Action Footer ---
+        $actions = new HtmlElement('footer', Attributes::create(['class' => 'ac-card-actions']));
+
+        $actions->addHtml(new Link(
+            [
+                new Icon('search-plus'),
+                Text::create(' ' . sprintf($this->translate('Drill down (%d)'), $totalHosts)),
+            ],
+            $detailUrl,
+            [
+                'class'            => 'ac-drilldown-btn ac-drilldown-primary',
+                'data-base-target' => '_next',
+                'title'            => sprintf($this->translate('Inspect all hosts in "%s"'), $clusterId),
+            ]
+        ));
+
+        if ($problemHosts > 0) {
+            $actions->addHtml(new Link(
+                [
+                    new Icon('exclamation-triangle'),
+                    Text::create(' ' . sprintf($this->translate('Problems (%d)'), $problemHosts)),
+                ],
+                $problemsUrl,
+                [
+                    'class'            => 'ac-drilldown-btn ac-drilldown-problems',
+                    'data-base-target' => '_next',
+                    'title'            => sprintf($this->translate('Inspect problem hosts in "%s"'), $clusterId),
+                ]
+            ));
+        }
+
+        $actions->addHtml(new Link(
+            [
+                new Icon('sitemap'),
+                Text::create(' ' . $this->translate('Map')),
+            ],
+            $mapUrl,
+            [
+                'class'            => 'ac-drilldown-btn ac-drilldown-map',
+                'data-base-target' => '_main',
+                'title'            => sprintf($this->translate('Focus "%s" on Cluster Map'), $clusterId),
+            ]
+        ));
+
+        $this->addHtml($actions);
+    }
+
+    private function buildStateCounter(string $tone, int $count, string $label): HtmlElement
+    {
+        return new HtmlElement(
+            'span',
+            Attributes::create(['class' => 'ac-state-counter']),
+            new HtmlElement('span', Attributes::create(['class' => 'ac-dot ac-dot-' . $tone])),
+            new HtmlElement('strong', null, Text::create((string) $count)),
+            Text::create(' ' . $label)
+        );
     }
 
     private static function safeStatus(string $status): string

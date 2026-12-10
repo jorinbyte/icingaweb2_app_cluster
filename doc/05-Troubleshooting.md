@@ -29,20 +29,12 @@
 
 Icinga Web 2 compiles LESS and caches JS per theme. Perform a hard refresh (`Ctrl+Shift+R`) in your browser.
 
-### 4. Local Docker Stack Shows Empty Hosts Immediately After Startup
-
-Wait 20–30 seconds after `docker compose up -d --build` for MariaDB schema import, Icinga 2 initial dummy check execution, and Icinga DB synchronization. You can inspect container status with:
-
-```bash
-docker compose ps
-docker compose logs --tail=50 icinga2 icingadb icingaweb2
-```
-
 ---
 
 ## Performance & Tuning for Large Environments
 
-- **Indexed Customvar Lookup**: Query 1 filters `customvar_flat` on `flatname` before hydrating host models.
-- **Scoped Detail Queries**: Opening a single cluster (`appclusters/cluster?id=<appid>`) scopes host & service loading strictly to member hosts of that cluster.
-- **Disable Service Rollup (Optional)**: In environments with tens of thousands of services where only host-level cluster availability is needed, disable **Include Service Health in Cluster Status** under module settings to skip the service query entirely.
-- **Refresh Interval**: Increase `refresh_interval` (e.g. `60` seconds) or set it to `0` to disable background polling in very large installations.
+- **Zero-ORM Summary Streaming**: Overview (`appclusters`), Map (`appclusters/map`), and `/appclusters/data` stream `PDO::FETCH_NUM` rows with integer-interned cluster IDs and compact per-host bitmasks — individual host names, check outputs, and ORM object graphs are never loaded for summary views.
+- **SQL-Aggregated Service Rollups**: Service health counts are computed directly in SQL (`GROUP BY host_id`) while honoring Icinga DB role restrictions, so tens or hundreds of thousands of services never hydrate into PHP memory.
+- **Scoped & Paginated Drilldowns**: Drilling into a single cluster (`appclusters/cluster?id=<appid>`) or clicking a node/link on the Cluster Map (`/appclusters/data/cluster`, `/appclusters/data/link`) scopes SQL queries strictly to that cluster's host IDs, paginates member hosts (`hosts_per_page`), and loads live Redis check outputs and problem services only for hosts on the active page.
+- **Disable Service Rollup (Optional)**: In environments where only host-level cluster availability is needed, disable **Include Service Health in Cluster Status** under module settings to skip the service aggregation query entirely.
+- **Pagination & Refresh Interval**: Tune `clusters_per_page`, `hosts_per_page`, and `refresh_interval` (or set `refresh_interval = 0` to disable background polling) under **Configuration → Modules → appclusters → Configuration**.

@@ -1,6 +1,6 @@
 # Installation
 
-This guide covers installing **App Clusters** on a production Icinga Web 2 server as well as running the included local Docker test stack.
+This guide covers installing **App Clusters** on an Icinga Web 2 server.
 
 ## Prerequisites
 
@@ -71,26 +71,3 @@ git pull
 ```
 
 Module settings are stored outside the module directory in `/etc/icingaweb2/modules/appclusters/config.ini` and are preserved across upgrades. Hard-refresh your browser (`Ctrl+Shift+R`) after updating.
-
----
-
-## Local Test Environment (Docker Compose)
-
-The repository includes a memory-optimized Docker Compose stack (~250–400 MB RAM total) running **Icinga 2 + Icinga DB + Redis + MariaDB + Icinga Web 2 + `appclusters`** with 15 pre-configured demo hosts across 6 clusters:
-
-```bash
-# Optional: customize port, custom variable name, or dev credentials
-cp .env.example .env
-
-# Build and start all services cleanly
-docker compose down -v
-docker compose up -d --build
-```
-
-Wait ~20–30 seconds for MariaDB schema import and initial Icinga 2 check execution, then open:
-
-- **URL**: `http://localhost:8081` (or `AC_WEB_PORT`)
-- **Username**: `admin` (or `AC_ADMIN_USER`)
-- **Password**: `icinga` (or `AC_ADMIN_PASSWORD`)
-
-> **Warning:** The Docker Compose stack is intended for local testing and development only. Never expose the default development credentials on a public network.

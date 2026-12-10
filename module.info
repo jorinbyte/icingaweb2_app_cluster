@@ -1,6 +1,6 @@
 Module: appclusters
 Name: App Clusters
-Version: 0.1.0
+Version: 0.2.0
 Requires:
   Libraries:
     icinga-php-library (>=0.10.0)

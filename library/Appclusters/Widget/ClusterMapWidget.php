@@ -12,7 +12,7 @@ use ipl\Web\Widget\Icon;
 
 /**
  * Native IPL container widget that bootstraps the interactive Cluster Relationship Map
- * (clusters as nodes, shared multi-app hosts as cross-cluster edges, plus inline inspector).
+ * with lightweight cluster summaries and lazy on-demand host drilldown endpoints.
  */
 class ClusterMapWidget extends BaseHtmlElement
 {
@@ -48,15 +48,17 @@ class ClusterMapWidget extends BaseHtmlElement
         }
 
         $this->getAttributes()->add([
-            'class'            => 'ac-map-root',
-            'data-ac-map-root' => '1',
-            'data-ac-refresh'  => (string) $this->refreshInterval,
-            'data-ac-focus'    => $this->focusCluster,
-            'data-ac-data-url' => WebUrl::fromPath('appclusters/data')->getAbsoluteUrl(),
-            'data-ac-cluster-url' => WebUrl::fromPath('appclusters/cluster')->getAbsoluteUrl(),
-            'data-ac-host-url' => WebUrl::fromPath('icingadb/host')->getAbsoluteUrl(),
-            'data-ac-services-url' => WebUrl::fromPath('icingadb/services')->getAbsoluteUrl(),
-            'data-ac-initial'  => $encoded,
+            'class'                     => 'ac-map-root',
+            'data-ac-map-root'          => '1',
+            'data-ac-refresh'           => (string) $this->refreshInterval,
+            'data-ac-focus'             => $this->focusCluster,
+            'data-ac-data-url'          => WebUrl::fromPath('appclusters/data')->getAbsoluteUrl(),
+            'data-ac-cluster-data-url'  => WebUrl::fromPath('appclusters/data/cluster')->getAbsoluteUrl(),
+            'data-ac-link-data-url'     => WebUrl::fromPath('appclusters/data/link')->getAbsoluteUrl(),
+            'data-ac-cluster-url'       => WebUrl::fromPath('appclusters/cluster')->getAbsoluteUrl(),
+            'data-ac-host-url'          => WebUrl::fromPath('icingadb/host')->getAbsoluteUrl(),
+            'data-ac-services-url'      => WebUrl::fromPath('icingadb/services')->getAbsoluteUrl(),
+            'data-ac-initial'           => $encoded,
         ]);
 
         // --- Map Toolbar ---
@@ -65,19 +67,19 @@ class ClusterMapWidget extends BaseHtmlElement
         $leftTools = new HtmlElement('div', Attributes::create(['class' => 'ac-map-tools-group']));
         $leftTools->addHtml(
             new HtmlElement('input', Attributes::create([
-                'type'             => 'search',
-                'class'            => 'ac-map-search',
-                'placeholder'      => $this->translate('Find cluster or host...'),
-                'data-ac-search'   => '1',
-                'aria-label'       => $this->translate('Find cluster or host'),
+                'type'           => 'search',
+                'class'          => 'ac-map-search',
+                'placeholder'    => $this->translate('Find cluster...'),
+                'data-ac-search' => '1',
+                'aria-label'     => $this->translate('Find cluster'),
             ])),
             new HtmlElement(
                 'button',
                 Attributes::create([
-                    'type'             => 'button',
-                    'class'            => 'ac-map-btn',
-                    'data-ac-toggle'   => 'problems',
-                    'aria-pressed'     => 'false',
+                    'type'           => 'button',
+                    'class'          => 'ac-map-btn',
+                    'data-ac-toggle' => 'problems',
+                    'aria-pressed'   => 'false',
                 ]),
                 new Icon('exclamation-triangle'),
                 Text::create(' ' . $this->translate('Problems Only'))
@@ -85,10 +87,10 @@ class ClusterMapWidget extends BaseHtmlElement
             new HtmlElement(
                 'button',
                 Attributes::create([
-                    'type'             => 'button',
-                    'class'            => 'ac-map-btn',
-                    'data-ac-toggle'   => 'shared',
-                    'aria-pressed'     => 'false',
+                    'type'           => 'button',
+                    'class'          => 'ac-map-btn',
+                    'data-ac-toggle' => 'shared',
+                    'aria-pressed'   => 'false',
                 ]),
                 new Icon('project-diagram'),
                 Text::create(' ' . $this->translate('Linked Only'))
@@ -172,7 +174,7 @@ class ClusterMapWidget extends BaseHtmlElement
         );
         $canvas->addHtml($legend);
 
-        // Slide-out Inspector drawer
+        // Slide-out Inspector drawer (lazily loads member hosts on click)
         $inspector = new HtmlElement('aside', Attributes::create([
             'class'             => 'ac-map-inspector ac-inspector-hidden',
             'data-ac-inspector' => '1',

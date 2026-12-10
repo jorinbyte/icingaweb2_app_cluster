@@ -15,6 +15,9 @@ use ipl\Web\Widget\Icon;
 
 /**
  * Interactive Cluster Relationship Map controller built natively on IPL CompatController.
+ *
+ * Loads only lightweight cluster & link summaries up front; individual member hosts are
+ * fetched lazily on demand when the user drills into a cluster node or shared link.
  */
 class MapController extends CompatController
 {
@@ -49,7 +52,7 @@ class MapController extends CompatController
 
         try {
             $repo = new ClusterRepository();
-            $dataset = $repo->fetchClusters($config, $this->access, ModuleConfig::SORT_SEVERITY, true);
+            $dataset = $repo->fetchClusterSummaries($config, $this->access, ModuleConfig::SORT_SEVERITY);
         } catch (\Throwable $e) {
             Logger::error('appclusters: failed to load cluster map data: %s', $e->getMessage());
             $this->addContent(new HtmlElement(
